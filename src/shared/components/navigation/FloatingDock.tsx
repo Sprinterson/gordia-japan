@@ -6,7 +6,7 @@ import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { XStack, YStack } from 'tamagui';
-import { Home, BarChart3, BookOpen } from '@tamagui/lucide-icons';
+import { Home, BarChart3, BookOpen, Settings } from '@tamagui/lucide-icons';
 import Animated, {
   useAnimatedStyle,
   withSpring,
@@ -24,6 +24,7 @@ const tabs = [
   { name: 'home', icon: Home, label: 'Home' },
   { name: 'dashboard', icon: BarChart3, label: 'Stats' },
   { name: 'library', icon: BookOpen, label: 'Library' },
+  { name: 'settings', icon: Settings, label: 'Settings' },
 ];
 
 export const FloatingDock = ({ state, navigation }: FloatingDockProps): JSX.Element => {

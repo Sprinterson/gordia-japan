@@ -47,6 +47,7 @@ export default function RootLayout() {
             <Stack>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen name="study" options={{ headerShown: false }} />
             </Stack>
           </Theme>
         </TamaguiProvider>
