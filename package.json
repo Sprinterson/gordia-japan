@@ -22,6 +22,7 @@
     "@tamagui/shorthands": "^1.117.0",
     "@tamagui/themes": "^1.117.0",
     "@tanstack/react-query": "^5.0.0",
+    "@types/wanakana": "^4.0.6",
     "expo": "~52.0.0",
     "expo-asset": "~11.0.5",
     "expo-blur": "~14.0.3",
@@ -42,7 +43,8 @@
     "react-native-screens": "~4.0.0",
     "react-native-svg": "^15.15.0",
     "react-native-web": "~0.19.13",
-    "tamagui": "^1.117.0"
+    "tamagui": "^1.117.0",
+    "wanakana": "^5.3.1"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

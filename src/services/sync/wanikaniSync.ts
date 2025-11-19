@@ -314,21 +314,31 @@ export async function getReviewCount(): Promise<number> {
  */
 export async function updateAfterReview(
   itemId: string,
-  isCorrect: boolean
+  isCorrect: boolean,
+  questionType: 'meaning' | 'reading' = 'meaning'
 ): Promise<void> {
   await database.write(async () => {
     const reviewItems = database.get<ReviewItem>('review_items');
     const item = await reviewItems.find(itemId);
 
     await item.update(record => {
+      // Update correct/incorrect counter based on question type
       if (isCorrect) {
-        record.meaningCorrect += 1;
+        if (questionType === 'meaning') {
+          record.meaningCorrect += 1;
+        } else {
+          record.readingCorrect += 1;
+        }
         record.streak += 1;
         // Simple SRS: move to next stage, review in 4 hours
         record.srsStage = Math.min(record.srsStage + 1, 9);
         record.nextReviewAt = Date.now() + (4 * 60 * 60 * 1000);
       } else {
-        record.meaningIncorrect += 1;
+        if (questionType === 'meaning') {
+          record.meaningIncorrect += 1;
+        } else {
+          record.readingIncorrect += 1;
+        }
         record.streak = 0;
         // Drop SRS stage, review in 1 hour
         record.srsStage = Math.max(record.srsStage - 1, 0);

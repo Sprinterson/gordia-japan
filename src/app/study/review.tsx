@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { TextInput, Keyboard, Pressable, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { TextInput, Pressable, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -16,8 +16,6 @@ import Animated, {
   useSharedValue,
   withTiming,
   withSequence,
-  withSpring,
-  runOnJS,
   Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -25,63 +23,134 @@ import { LiquidBackground } from '@/shared/components/ui/LiquidBackground';
 import { colors } from '@/theme/colors';
 import { getReviewQueue, updateAfterReview } from '@/services/sync/wanikaniSync';
 import { ReviewItem } from '@/database/models';
+import { compareReading, compareMeaning, toHiragana } from '@/shared/utils/japanese';
 
-// Review item interface for UI
-interface ReviewItemUI {
+// Question type for review
+type QuestionType = 'meaning' | 'reading';
+
+// Review question interface for UI
+interface ReviewQuestion {
   id: string;
+  itemId: string;
   character: string;
-  reading: string;
-  meaning: string;
-  answers: string[]; // All accepted answers (romaji readings)
+  questionType: QuestionType;
+  answers: string[]; // All accepted answers
+  correctAnswer: string; // Primary answer to show on error
 }
 
 // Mode type - will come from navigation params later
 type SessionMode = 'review' | 'learn';
 
-// Convert DB item to UI format
-function mapToUI(item: ReviewItem): ReviewItemUI {
-  // Parse data payload for readings
-  let readings: string[] = [];
-  try {
-    const payload = JSON.parse(item.dataPayloadString);
-    if (payload.readings) {
-      // Convert hiragana to romaji (simplified)
-      readings = payload.readings
-        .filter((r: any) => r.accepted_answer !== false)
-        .map((r: any) => r.reading);
+// Convert DB items to question array (2 questions per item: meaning + reading)
+function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
+  const questions: ReviewQuestion[] = [];
+
+  for (const item of items) {
+    let meanings: string[] = [];
+    let readings: string[] = [];
+
+    try {
+      const payload = JSON.parse(item.dataPayloadString);
+
+      // Extract meanings
+      if (payload.meanings) {
+        meanings = payload.meanings
+          .filter((m: any) => m.accepted_answer !== false)
+          .map((m: any) => m.meaning.toLowerCase());
+      }
+
+      // Extract readings (hiragana)
+      if (payload.readings) {
+        readings = payload.readings
+          .filter((r: any) => r.accepted_answer !== false)
+          .map((r: any) => r.reading);
+      }
+    } catch {
+      meanings = [item.primaryMeaning.toLowerCase()];
+      readings = [item.primaryReading || ''];
     }
-  } catch {
-    readings = [item.primaryReading || ''];
+
+    // Add meaning question
+    if (meanings.length > 0) {
+      questions.push({
+        id: `${item.id}-meaning`,
+        itemId: item.id,
+        character: item.characters || '?',
+        questionType: 'meaning',
+        answers: meanings,
+        correctAnswer: item.primaryMeaning,
+      });
+    }
+
+    // Add reading question (only for kanji and vocabulary with readings)
+    if (readings.length > 0 && readings[0] !== '') {
+      questions.push({
+        id: `${item.id}-reading`,
+        itemId: item.id,
+        character: item.characters || '?',
+        questionType: 'reading',
+        answers: readings,
+        correctAnswer: item.primaryReading || '',
+      });
+    }
   }
 
-  return {
-    id: item.id,
-    character: item.characters || '?',
-    reading: item.primaryReading || '',
-    meaning: item.primaryMeaning,
-    answers: readings,
-  };
+  // Shuffle questions to mix meaning/reading and different items
+  return shuffleArray(questions);
+}
+
+// Fisher-Yates shuffle
+function shuffleArray<T>(array: T[]): T[] {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
 }
 
 export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const [items, setItems] = useState<ReviewItemUI[]>([]);
+  const [questions, setQuestions] = useState<ReviewQuestion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [inputValue, setInputValue] = useState('');
+  const [displayValue, setDisplayValue] = useState(''); // For live hiragana conversion
   const [answerState, setAnswerState] = useState<'hidden' | 'correct' | 'wrong'>('hidden');
   const [isComplete, setIsComplete] = useState(false);
   const [mode] = useState<SessionMode>('review');
+
+  // Handle input change with live conversion for readings
+  const handleInputChange = (text: string) => {
+    setInputValue(text);
+
+    // Live convert to hiragana for reading questions
+    if (currentQuestion?.questionType === 'reading') {
+      setDisplayValue(toHiragana(text));
+    } else {
+      setDisplayValue(text);
+    }
+  };
+
+  // Cleanup timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   // Load review items on mount
   useEffect(() => {
     const loadItems = async () => {
       try {
         const reviewItems = await getReviewQueue(10);
-        const uiItems = reviewItems.map(mapToUI);
-        setItems(uiItems);
+        const generatedQuestions = generateQuestions(reviewItems);
+        setQuestions(generatedQuestions);
       } catch (error) {
         console.error('Failed to load review items:', error);
       } finally {
@@ -92,18 +161,16 @@ export default function ReviewScreen() {
     loadItems();
   }, []);
 
-  const currentItem = items[currentIndex];
+  const currentQuestion = questions[currentIndex];
 
   // Get input color based on state
   const getInputColor = () => {
     if (answerState === 'correct') return colors.inputCorrect;
     if (answerState === 'wrong') return colors.inputError;
-    return colors.inputDefault;
-  };
-
-  // Get background tint based on mode
-  const getModeBackground = () => {
-    return mode === 'learn' ? colors.modeLearn : colors.modeReview;
+    // Different default color for meaning vs reading
+    return currentQuestion?.questionType === 'reading'
+      ? colors.inputDefault  // Sky blue for reading
+      : '#FFFFFF';           // White for meaning
   };
 
   // Animations
@@ -111,11 +178,8 @@ export default function ReviewScreen() {
   const characterOpacity = useSharedValue(1);
   const characterX = useSharedValue(0);
   const characterScale = useSharedValue(1);
-  const glowColor = useSharedValue(0); // 0 = none, 1 = green, -1 = red
   const shakeX = useSharedValue(0);
   const cursorOpacity = useSharedValue(1);
-
-  const currentItem = mockItems[currentIndex];
 
   // Cursor blink animation
   useEffect(() => {
@@ -125,33 +189,38 @@ export default function ReviewScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  // Don't auto-focus - user will tap to focus
-  // Keep ref for manual focus when user taps input area
-
   // Update progress bar
   useEffect(() => {
-    if (items.length > 0) {
-      progress.value = withTiming((currentIndex / items.length) * 100, {
+    if (questions.length > 0) {
+      progress.value = withTiming((currentIndex / questions.length) * 100, {
         duration: 300,
         easing: Easing.out(Easing.ease),
       });
     }
-  }, [currentIndex, items.length]);
+  }, [currentIndex, questions.length]);
 
   const handleSubmit = async () => {
-    if (!currentItem || answerState !== 'hidden') return;
+    if (!currentQuestion || answerState !== 'hidden') return;
 
-    const normalized = inputValue.trim().toLowerCase();
-    // Check if answer matches any accepted reading (hiragana)
-    const isCorrect = currentItem.answers.some(
-      answer => answer.toLowerCase() === normalized ||
-      // Also check romaji conversion (simplified)
-      answer === normalized
-    );
+    const userInput = inputValue.trim();
 
-    // Update database
+    // Check answer based on question type
+    let isCorrect = false;
+    if (currentQuestion.questionType === 'reading') {
+      // Convert romaji to hiragana and compare
+      isCorrect = currentQuestion.answers.some(answer =>
+        compareReading(userInput, answer)
+      );
+    } else {
+      // Case-insensitive meaning comparison
+      isCorrect = currentQuestion.answers.some(answer =>
+        compareMeaning(userInput, answer)
+      );
+    }
+
+    // Update database with question type
     try {
-      await updateAfterReview(currentItem.id, isCorrect);
+      await updateAfterReview(currentQuestion.itemId, isCorrect, currentQuestion.questionType);
     } catch (error) {
       console.error('Failed to update review:', error);
     }
@@ -159,20 +228,18 @@ export default function ReviewScreen() {
     if (isCorrect) {
       // Success feedback
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      glowColor.value = 1;
       setAnswerState('correct');
 
       // Slide out animation
       characterOpacity.value = withTiming(0, { duration: 200 });
       characterX.value = withTiming(-100, { duration: 300 });
 
-      setTimeout(() => {
+      timeoutRef.current = setTimeout(() => {
         goToNext();
       }, 500);
     } else {
       // Error feedback
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      glowColor.value = -1;
 
       // Shake animation
       shakeX.value = withSequence(
@@ -186,22 +253,22 @@ export default function ReviewScreen() {
       setAnswerState('wrong');
 
       // Auto advance after showing answer
-      setTimeout(() => {
+      timeoutRef.current = setTimeout(() => {
         goToNext();
       }, 2000);
     }
   };
 
   const goToNext = () => {
-    if (currentIndex >= items.length - 1) {
+    if (currentIndex >= questions.length - 1) {
       setIsComplete(true);
       return;
     }
 
-    // Reset for next item
+    // Reset for next question
     setInputValue('');
+    setDisplayValue('');
     setAnswerState('hidden');
-    glowColor.value = 0;
     characterOpacity.value = 1;
     characterX.value = 0;
     characterScale.value = 1;
@@ -225,7 +292,7 @@ export default function ReviewScreen() {
     ],
   }));
 
-  // Get current glow color for text shadow (non-animated for RN compatibility)
+  // Get current text color based on answer state
   const getTextColor = () => {
     if (answerState === 'correct') return colors.success;
     if (answerState === 'wrong') return colors.error;
@@ -235,6 +302,18 @@ export default function ReviewScreen() {
   const cursorStyle = useAnimatedStyle(() => ({
     opacity: cursorOpacity.value,
   }));
+
+  // Get placeholder text based on question type
+  const getPlaceholder = () => {
+    if (!currentQuestion) return '';
+    return currentQuestion.questionType === 'reading' ? 'かな' : 'meaning';
+  };
+
+  // Get question type label
+  const getQuestionTypeLabel = () => {
+    if (!currentQuestion) return '';
+    return currentQuestion.questionType === 'reading' ? 'READING' : 'MEANING';
+  };
 
   // Loading state
   if (isLoading) {
@@ -251,7 +330,7 @@ export default function ReviewScreen() {
   }
 
   // No items available
-  if (items.length === 0) {
+  if (questions.length === 0) {
     return (
       <LiquidBackground>
         <YStack
@@ -296,7 +375,7 @@ export default function ReviewScreen() {
             Complete
           </Text>
           <Text fontSize="$5" color="$textSecondary" marginBottom={32}>
-            {items.length} items reviewed
+            {questions.length} questions reviewed
           </Text>
           <Pressable onPress={handleClose}>
             <YStack
@@ -334,18 +413,32 @@ export default function ReviewScreen() {
                 <X color={colors.textSecondary} size={24} />
               </Pressable>
 
-              {/* Mode badge */}
-              <Text
-                fontSize={11}
-                letterSpacing={2}
-                color="$textMuted"
-                textTransform="uppercase"
+              {/* Question type badge */}
+              <YStack
+                backgroundColor={currentQuestion.questionType === 'reading'
+                  ? 'rgba(135, 206, 235, 0.15)'  // Sky blue tint for reading
+                  : 'rgba(255, 255, 255, 0.08)'   // White tint for meaning
+                }
+                paddingHorizontal={12}
+                paddingVertical={4}
+                borderRadius={12}
               >
-                {mode === 'review' ? 'REVIEW' : 'LEARN'}
-              </Text>
+                <Text
+                  fontSize={11}
+                  letterSpacing={2}
+                  color={currentQuestion.questionType === 'reading'
+                    ? colors.inputDefault  // Sky blue for reading
+                    : '$textPrimary'       // White for meaning
+                  }
+                  textTransform="uppercase"
+                  fontWeight="$5"
+                >
+                  {getQuestionTypeLabel()}
+                </Text>
+              </YStack>
 
               <Text fontSize="$3" color="$textSecondary">
-                {currentIndex + 1} / {items.length}
+                {currentIndex + 1} / {questions.length}
               </Text>
             </XStack>
 
@@ -377,10 +470,10 @@ export default function ReviewScreen() {
                     characterStyle,
                   ]}
                 >
-                  {currentItem.character}
+                  {currentQuestion.character}
                 </Animated.Text>
 
-                {/* Meaning - Hidden until answered */}
+                {/* Question hint - Hidden until answered */}
                 {answerState === 'hidden' ? (
                   <Text fontSize="$4" color="$textMuted" marginBottom={32}>
                     • • •
@@ -391,7 +484,7 @@ export default function ReviewScreen() {
                     color={answerState === 'correct' ? colors.success : colors.error}
                     marginBottom={32}
                   >
-                    {currentItem.meaning}
+                    {currentQuestion.correctAnswer}
                   </Text>
                 )}
 
@@ -399,13 +492,13 @@ export default function ReviewScreen() {
                 <Pressable onPress={() => inputRef.current?.focus()}>
                   <YStack alignItems="center" gap={8}>
                     <XStack alignItems="center" minHeight={40}>
-                      {inputValue ? (
+                      {displayValue ? (
                         <Text fontSize={24} color={getInputColor()}>
-                          {inputValue}
+                          {displayValue}
                         </Text>
                       ) : (
                         <Text fontSize={24} color={colors.textMuted}>
-                          romaji
+                          {getPlaceholder()}
                         </Text>
                       )}
                       <Animated.View
@@ -423,14 +516,16 @@ export default function ReviewScreen() {
                   </YStack>
                 </Pressable>
 
-                {/* Show correct reading on error */}
+                {/* Show correct answer on error */}
                 {answerState === 'wrong' && (
                   <YStack marginTop={24} alignItems="center">
                     <Text fontSize="$3" color="$textMuted" marginBottom={4}>
-                      Correct reading
+                      {currentQuestion.questionType === 'reading'
+                        ? 'Correct reading'
+                        : 'Correct meaning'}
                     </Text>
                     <Text fontSize="$5" color={colors.error}>
-                      {currentItem.answer}
+                      {currentQuestion.correctAnswer}
                     </Text>
                   </YStack>
                 )}
@@ -441,7 +536,7 @@ export default function ReviewScreen() {
             <TextInput
               ref={inputRef}
               value={inputValue}
-              onChangeText={setInputValue}
+              onChangeText={handleInputChange}
               onSubmitEditing={handleSubmit}
               autoCorrect={false}
               autoCapitalize="none"
