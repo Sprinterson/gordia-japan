@@ -1,10 +1,10 @@
 /**
  * Bunpro API Client
  *
- * https://bunpro.jp/api/docs
+ * API uses public key in URL path: /api/user/{apiKey}/endpoint
  */
 
-const BASE_URL = 'https://bunpro.jp/api/v5';
+const BASE_URL = 'https://bunpro.jp/api/user';
 const TIMEOUT_MS = 10000;
 
 // Error types
@@ -50,31 +50,22 @@ interface BunproApiResponse {
   data: BunproUserData;
 }
 
-// Study Queue types
-export interface BunproStudyQueueItem {
-  grammar_point_id: number;
-  times_correct: number;
-  times_incorrect: number;
-  streak: number;
-  next_review_date: string;
-  created_at: string;
-  updated_at: string;
-  grammar_point: {
-    id: number;
-    title: string;
-    meaning: string;
-    caution: string | null;
-    structure: string;
-    level: string;
-    lesson_id: number;
-    nuance: string | null;
-    incomplete: boolean;
-    grammar_order: number;
-  };
+// Study Queue metadata (API only returns counts, not items)
+export interface BunproStudyQueueInfo {
+  reviews_available: number;
+  next_review_date: number; // Unix timestamp
+  reviews_available_next_hour: number;
+  reviews_available_next_day: number;
 }
 
 interface BunproStudyQueueResponse {
-  requested_information: BunproStudyQueueItem[];
+  user_information: {
+    username: string;
+    grammar_point_count: number;
+    ghost_review_count: number;
+    creation_date: number;
+  };
+  requested_information: BunproStudyQueueInfo;
 }
 
 export class RateLimitError extends BunproError {
@@ -86,24 +77,22 @@ export class RateLimitError extends BunproError {
 
 /**
  * Fetch user information from Bunpro
+ * Uses study_queue endpoint which returns user info
  */
 export async function fetchUser(apiKey: string): Promise<BunproUser> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${BASE_URL}/user`, {
+    // Bunpro API uses public key in URL path
+    const response = await fetch(`${BASE_URL}/${apiKey}/study_queue`, {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
       signal: controller.signal,
     });
 
     clearTimeout(timeoutId);
 
-    if (response.status === 401) {
+    if (response.status === 401 || response.status === 404) {
       throw new InvalidApiKeyError();
     }
 
@@ -115,14 +104,19 @@ export async function fetchUser(apiKey: string): Promise<BunproUser> {
       throw new BunproError(`API error: ${response.status}`, response.status);
     }
 
-    const json: BunproApiResponse = await response.json();
+    const json: BunproStudyQueueResponse = await response.json();
+
+    // Extract user info from study_queue response
+    const userInfo = json.user_information;
 
     return {
-      id: json.data.id,
-      username: json.data.username,
-      grammarPointCount: json.data.grammar_point_count,
-      ghostReviewCount: json.data.ghost_review_count,
-      createdAt: json.data.created_at,
+      id: 0, // API doesn't return user ID
+      username: userInfo?.username || 'Bunpro User',
+      grammarPointCount: userInfo?.grammar_point_count || 0,
+      ghostReviewCount: userInfo?.ghost_review_count || 0,
+      createdAt: userInfo?.creation_date
+        ? new Date(userInfo.creation_date * 1000).toISOString()
+        : new Date().toISOString(),
     };
   } catch (error) {
     clearTimeout(timeoutId);
@@ -143,25 +137,23 @@ export async function fetchUser(apiKey: string): Promise<BunproUser> {
 }
 
 /**
- * Fetch study queue (reviews) from Bunpro
+ * Fetch study queue info from Bunpro
+ * Note: API only returns counts, not actual grammar items
  */
-export async function fetchStudyQueue(apiKey: string): Promise<BunproStudyQueueItem[]> {
+export async function fetchStudyQueueInfo(apiKey: string): Promise<BunproStudyQueueInfo> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${BASE_URL}/study_queue`, {
+    // Bunpro API uses public key in URL path
+    const response = await fetch(`${BASE_URL}/${apiKey}/study_queue`, {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
       signal: controller.signal,
     });
 
     clearTimeout(timeoutId);
 
-    if (response.status === 401) {
+    if (response.status === 401 || response.status === 404) {
       throw new InvalidApiKeyError();
     }
 
@@ -175,7 +167,7 @@ export async function fetchStudyQueue(apiKey: string): Promise<BunproStudyQueueI
 
     const json: BunproStudyQueueResponse = await response.json();
 
-    return json.requested_information || [];
+    return json.requested_information;
   } catch (error) {
     clearTimeout(timeoutId);
 

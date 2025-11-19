@@ -99,7 +99,7 @@ export default function SettingsScreen() {
       setBunproStatus({
         state: 'success',
         username: user.username,
-        level: `${user.grammarPointCount} grammar points`,
+        level: `${user.grammarPointCount} grammar`,
       });
     } catch (error) {
       if (error instanceof bunpro.InvalidApiKeyError) {

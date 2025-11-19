@@ -10,7 +10,7 @@ import { LiquidBackground } from '@/shared/components/ui/LiquidBackground';
 import { ReviewTriggerCard } from '@/features/dashboard/components/ReviewTriggerCard';
 import { QuickStatCard } from '@/features/dashboard/components/QuickStatCard';
 import { syncWaniKani, getReviewCount } from '@/services/sync/wanikaniSync';
-import { syncBunpro, getBunproReviewCount } from '@/services/sync/bunproSync';
+import { syncBunpro } from '@/services/sync/bunproSync';
 import { hasApiKeys } from '@/services/auth/storage';
 
 export default function HomeScreen() {
@@ -32,23 +32,20 @@ export default function HomeScreen() {
 
       setIsSyncing(true);
       try {
-        // Sync both sources in parallel
-        const syncPromises: Promise<any>[] = [];
+        let wkCount = 0;
+        let bpCount = 0;
 
+        // Sync WaniKani (syncs to local DB)
         if (keys.wanikani) {
-          syncPromises.push(syncWaniKani());
+          await syncWaniKani();
+          wkCount = await getReviewCount();
         }
+
+        // Get Bunpro count (API only returns count, no local sync)
         if (keys.bunpro) {
-          syncPromises.push(syncBunpro());
+          const bpResult = await syncBunpro();
+          bpCount = bpResult.reviewCount;
         }
-
-        await Promise.all(syncPromises);
-
-        // Get combined review count
-        const [wkCount, bpCount] = await Promise.all([
-          keys.wanikani ? getReviewCount() : Promise.resolve(0),
-          keys.bunpro ? getBunproReviewCount() : Promise.resolve(0),
-        ]);
 
         setReviewCount(wkCount + bpCount);
       } catch (error) {
