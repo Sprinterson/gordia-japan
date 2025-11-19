@@ -25,23 +25,24 @@ import { getReviewQueue, updateAfterReview } from '@/services/sync/wanikaniSync'
 import { ReviewItem } from '@/database/models';
 import { compareReading, compareMeaning, toHiragana } from '@/shared/utils/japanese';
 
-// Question type for review
-type QuestionType = 'meaning' | 'reading';
-
-// Review question interface for UI
+// Review item interface for UI (double input: reading + meaning)
 interface ReviewQuestion {
   id: string;
   itemId: string;
   character: string;
-  questionType: QuestionType;
-  answers: string[]; // All accepted answers
-  correctAnswer: string; // Primary answer to show on error
+  subjectType: string;
+  // Reading answers (hiragana)
+  readingAnswers: string[];
+  correctReading: string;
+  // Meaning answers (english)
+  meaningAnswers: string[];
+  correctMeaning: string;
 }
 
 // Mode type - will come from navigation params later
 type SessionMode = 'review' | 'learn';
 
-// Convert DB items to question array (2 questions per item: meaning + reading)
+// Convert DB items to question array (1 question per item with double input)
 function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
   const questions: ReviewQuestion[] = [];
 
@@ -70,32 +71,22 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
       readings = [item.primaryReading || ''];
     }
 
-    // Add meaning question
+    // Only add if we have at least meanings
     if (meanings.length > 0) {
       questions.push({
-        id: `${item.id}-meaning`,
+        id: item.id,
         itemId: item.id,
         character: item.characters || '?',
-        questionType: 'meaning',
-        answers: meanings,
-        correctAnswer: item.primaryMeaning,
-      });
-    }
-
-    // Add reading question (only for kanji and vocabulary with readings)
-    if (readings.length > 0 && readings[0] !== '') {
-      questions.push({
-        id: `${item.id}-reading`,
-        itemId: item.id,
-        character: item.characters || '?',
-        questionType: 'reading',
-        answers: readings,
-        correctAnswer: item.primaryReading || '',
+        subjectType: item.subjectType,
+        readingAnswers: readings.filter(r => r !== ''),
+        correctReading: item.primaryReading || '',
+        meaningAnswers: meanings,
+        correctMeaning: item.primaryMeaning,
       });
     }
   }
 
-  // Shuffle questions to mix meaning/reading and different items
+  // Shuffle questions
   return shuffleArray(questions);
 }
 
@@ -111,28 +102,36 @@ function shuffleArray<T>(array: T[]): T[] {
 
 export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
-  const inputRef = useRef<TextInput>(null);
+  const readingInputRef = useRef<TextInput>(null);
+  const meaningInputRef = useRef<TextInput>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const [questions, setQuestions] = useState<ReviewQuestion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [inputValue, setInputValue] = useState('');
-  const [displayValue, setDisplayValue] = useState(''); // For live hiragana conversion
-  const [answerState, setAnswerState] = useState<'hidden' | 'correct' | 'wrong'>('hidden');
+
+  // Double input states
+  const [readingInput, setReadingInput] = useState('');
+  const [readingDisplay, setReadingDisplay] = useState(''); // For live hiragana conversion
+  const [meaningInput, setMeaningInput] = useState('');
+
+  // Answer states for each input
+  const [readingState, setReadingState] = useState<'hidden' | 'correct' | 'wrong'>('hidden');
+  const [meaningState, setMeaningState] = useState<'hidden' | 'correct' | 'wrong'>('hidden');
+
   const [isComplete, setIsComplete] = useState(false);
   const [mode] = useState<SessionMode>('review');
+  const [activeInput, setActiveInput] = useState<'reading' | 'meaning'>('reading');
 
-  // Handle input change with live conversion for readings
-  const handleInputChange = (text: string) => {
-    setInputValue(text);
+  // Handle reading input change with live hiragana conversion
+  const handleReadingChange = (text: string) => {
+    setReadingInput(text);
+    setReadingDisplay(toHiragana(text));
+  };
 
-    // Live convert to hiragana for reading questions
-    if (currentQuestion?.questionType === 'reading') {
-      setDisplayValue(toHiragana(text));
-    } else {
-      setDisplayValue(text);
-    }
+  // Handle meaning input change
+  const handleMeaningChange = (text: string) => {
+    setMeaningInput(text);
   };
 
   // Cleanup timeouts on unmount
@@ -163,14 +162,20 @@ export default function ReviewScreen() {
 
   const currentQuestion = questions[currentIndex];
 
+  // Check if item has reading (kanji/vocab have readings, radicals don't)
+  const hasReading = currentQuestion?.readingAnswers?.length > 0;
+
   // Get input color based on state
-  const getInputColor = () => {
-    if (answerState === 'correct') return colors.inputCorrect;
-    if (answerState === 'wrong') return colors.inputError;
-    // Different default color for meaning vs reading
-    return currentQuestion?.questionType === 'reading'
-      ? colors.inputDefault  // Sky blue for reading
-      : '#FFFFFF';           // White for meaning
+  const getReadingInputColor = () => {
+    if (readingState === 'correct') return colors.success;
+    if (readingState === 'wrong') return colors.error;
+    return colors.inputDefault; // Sky blue for reading
+  };
+
+  const getMeaningInputColor = () => {
+    if (meaningState === 'correct') return colors.success;
+    if (meaningState === 'wrong') return colors.error;
+    return '#FFFFFF'; // White for meaning
   };
 
   // Animations
@@ -200,35 +205,41 @@ export default function ReviewScreen() {
   }, [currentIndex, questions.length]);
 
   const handleSubmit = async () => {
-    if (!currentQuestion || answerState !== 'hidden') return;
+    if (!currentQuestion) return;
+    // Don't submit if already showing results
+    if (readingState !== 'hidden' || meaningState !== 'hidden') return;
 
-    const userInput = inputValue.trim();
-
-    // Check answer based on question type
-    let isCorrect = false;
-    if (currentQuestion.questionType === 'reading') {
-      // Convert romaji to hiragana and compare
-      isCorrect = currentQuestion.answers.some(answer =>
-        compareReading(userInput, answer)
+    // Validate reading (if applicable)
+    let isReadingCorrect = true;
+    if (hasReading) {
+      isReadingCorrect = currentQuestion.readingAnswers.some(answer =>
+        compareReading(readingInput, answer)
       );
-    } else {
-      // Case-insensitive meaning comparison
-      isCorrect = currentQuestion.answers.some(answer =>
-        compareMeaning(userInput, answer)
-      );
+      setReadingState(isReadingCorrect ? 'correct' : 'wrong');
     }
 
-    // Update database with question type
+    // Validate meaning
+    const isMeaningCorrect = currentQuestion.meaningAnswers.some(answer =>
+      compareMeaning(meaningInput, answer)
+    );
+    setMeaningState(isMeaningCorrect ? 'correct' : 'wrong');
+
+    // Overall result
+    const isFullyCorrect = isReadingCorrect && isMeaningCorrect;
+
+    // Update database - update both reading and meaning
     try {
-      await updateAfterReview(currentQuestion.itemId, isCorrect, currentQuestion.questionType);
+      if (hasReading) {
+        await updateAfterReview(currentQuestion.itemId, isReadingCorrect, 'reading');
+      }
+      await updateAfterReview(currentQuestion.itemId, isMeaningCorrect, 'meaning');
     } catch (error) {
       console.error('Failed to update review:', error);
     }
 
-    if (isCorrect) {
+    if (isFullyCorrect) {
       // Success feedback
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setAnswerState('correct');
 
       // Slide out animation
       characterOpacity.value = withTiming(0, { duration: 200 });
@@ -250,12 +261,10 @@ export default function ReviewScreen() {
         withTiming(0, { duration: 50 })
       );
 
-      setAnswerState('wrong');
-
       // Auto advance after showing answer
       timeoutRef.current = setTimeout(() => {
         goToNext();
-      }, 2000);
+      }, 2500);
     }
   };
 
@@ -266,9 +275,12 @@ export default function ReviewScreen() {
     }
 
     // Reset for next question
-    setInputValue('');
-    setDisplayValue('');
-    setAnswerState('hidden');
+    setReadingInput('');
+    setReadingDisplay('');
+    setMeaningInput('');
+    setReadingState('hidden');
+    setMeaningState('hidden');
+    setActiveInput('reading');
     characterOpacity.value = 1;
     characterX.value = 0;
     characterScale.value = 1;
@@ -292,27 +304,28 @@ export default function ReviewScreen() {
     ],
   }));
 
-  // Get current text color based on answer state
+  // Get character color based on overall result
   const getTextColor = () => {
-    if (answerState === 'correct') return colors.success;
-    if (answerState === 'wrong') return colors.error;
-    return colors.textPrimary;
+    const hasResult = readingState !== 'hidden' || meaningState !== 'hidden';
+    if (!hasResult) return colors.textPrimary;
+
+    const isFullyCorrect = (readingState === 'correct' || !hasReading) && meaningState === 'correct';
+    return isFullyCorrect ? colors.success : colors.error;
   };
 
   const cursorStyle = useAnimatedStyle(() => ({
     opacity: cursorOpacity.value,
   }));
 
-  // Get placeholder text based on question type
-  const getPlaceholder = () => {
-    if (!currentQuestion) return '';
-    return currentQuestion.questionType === 'reading' ? 'かな' : 'meaning';
+  // Focus on the correct input when switching
+  const focusReading = () => {
+    setActiveInput('reading');
+    readingInputRef.current?.focus();
   };
 
-  // Get question type label
-  const getQuestionTypeLabel = () => {
-    if (!currentQuestion) return '';
-    return currentQuestion.questionType === 'reading' ? 'READING' : 'MEANING';
+  const focusMeaning = () => {
+    setActiveInput('meaning');
+    meaningInputRef.current?.focus();
   };
 
   // Loading state
@@ -413,12 +426,9 @@ export default function ReviewScreen() {
                 <X color={colors.textSecondary} size={24} />
               </Pressable>
 
-              {/* Question type badge */}
+              {/* Subject type badge */}
               <YStack
-                backgroundColor={currentQuestion.questionType === 'reading'
-                  ? 'rgba(135, 206, 235, 0.15)'  // Sky blue tint for reading
-                  : 'rgba(255, 255, 255, 0.08)'   // White tint for meaning
-                }
+                backgroundColor="rgba(255, 255, 255, 0.08)"
                 paddingHorizontal={12}
                 paddingVertical={4}
                 borderRadius={12}
@@ -426,14 +436,11 @@ export default function ReviewScreen() {
                 <Text
                   fontSize={11}
                   letterSpacing={2}
-                  color={currentQuestion.questionType === 'reading'
-                    ? colors.inputDefault  // Sky blue for reading
-                    : '$textPrimary'       // White for meaning
-                  }
+                  color="$textPrimary"
                   textTransform="uppercase"
                   fontWeight="$5"
                 >
-                  {getQuestionTypeLabel()}
+                  {currentQuestion.subjectType}
                 </Text>
               </YStack>
 
@@ -465,7 +472,7 @@ export default function ReviewScreen() {
                       fontSize: 80,
                       fontWeight: '300',
                       color: getTextColor(),
-                      marginBottom: 16,
+                      marginBottom: 32,
                     },
                     characterStyle,
                   ]}
@@ -473,70 +480,130 @@ export default function ReviewScreen() {
                   {currentQuestion.character}
                 </Animated.Text>
 
-                {/* Question hint - Hidden until answered */}
-                {answerState === 'hidden' ? (
-                  <Text fontSize="$4" color="$textMuted" marginBottom={32}>
-                    • • •
-                  </Text>
-                ) : (
-                  <Text
-                    fontSize="$4"
-                    color={answerState === 'correct' ? colors.success : colors.error}
-                    marginBottom={32}
-                  >
-                    {currentQuestion.correctAnswer}
-                  </Text>
-                )}
-
-                {/* Liquid Input Display - Tap to focus */}
-                <Pressable onPress={() => inputRef.current?.focus()}>
-                  <YStack alignItems="center" gap={8}>
-                    <XStack alignItems="center" minHeight={40}>
-                      {displayValue ? (
-                        <Text fontSize={24} color={getInputColor()}>
-                          {displayValue}
-                        </Text>
-                      ) : (
-                        <Text fontSize={24} color={colors.textMuted}>
-                          {getPlaceholder()}
+                {/* Double Input Area */}
+                <YStack gap={24} width="100%" maxWidth={300}>
+                  {/* Reading Input (if applicable) */}
+                  {hasReading && (
+                    <YStack gap={8}>
+                      <Text fontSize="$2" color="$textMuted" textTransform="uppercase" letterSpacing={1}>
+                        Reading
+                      </Text>
+                      <Pressable onPress={focusReading}>
+                        <XStack
+                          backgroundColor={activeInput === 'reading' ? 'rgba(135, 206, 235, 0.1)' : 'transparent'}
+                          borderRadius={12}
+                          padding={12}
+                          borderWidth={1}
+                          borderColor={readingState !== 'hidden' ? getReadingInputColor() : (activeInput === 'reading' ? colors.inputDefault : colors.border)}
+                          alignItems="center"
+                          minHeight={48}
+                        >
+                          {readingDisplay ? (
+                            <Text fontSize={20} color={getReadingInputColor()}>
+                              {readingDisplay}
+                            </Text>
+                          ) : (
+                            <Text fontSize={20} color={colors.textMuted}>
+                              かな
+                            </Text>
+                          )}
+                          {activeInput === 'reading' && readingState === 'hidden' && (
+                            <Animated.View
+                              style={[
+                                {
+                                  width: 2,
+                                  height: 24,
+                                  backgroundColor: colors.inputDefault,
+                                  marginLeft: 2,
+                                },
+                                cursorStyle,
+                              ]}
+                            />
+                          )}
+                        </XStack>
+                      </Pressable>
+                      {/* Show correct reading on error */}
+                      {readingState === 'wrong' && (
+                        <Text fontSize="$3" color={colors.error}>
+                          → {currentQuestion.correctReading}
                         </Text>
                       )}
-                      <Animated.View
-                        style={[
-                          {
-                            width: 2,
-                            height: 28,
-                            backgroundColor: getInputColor(),
-                            marginLeft: 2,
-                          },
-                          cursorStyle,
-                        ]}
-                      />
-                    </XStack>
-                  </YStack>
-                </Pressable>
+                    </YStack>
+                  )}
 
-                {/* Show correct answer on error */}
-                {answerState === 'wrong' && (
-                  <YStack marginTop={24} alignItems="center">
-                    <Text fontSize="$3" color="$textMuted" marginBottom={4}>
-                      {currentQuestion.questionType === 'reading'
-                        ? 'Correct reading'
-                        : 'Correct meaning'}
+                  {/* Meaning Input */}
+                  <YStack gap={8}>
+                    <Text fontSize="$2" color="$textMuted" textTransform="uppercase" letterSpacing={1}>
+                      Meaning
                     </Text>
-                    <Text fontSize="$5" color={colors.error}>
-                      {currentQuestion.correctAnswer}
-                    </Text>
+                    <Pressable onPress={focusMeaning}>
+                      <XStack
+                        backgroundColor={activeInput === 'meaning' ? 'rgba(255, 255, 255, 0.05)' : 'transparent'}
+                        borderRadius={12}
+                        padding={12}
+                        borderWidth={1}
+                        borderColor={meaningState !== 'hidden' ? getMeaningInputColor() : (activeInput === 'meaning' ? '#FFFFFF' : colors.border)}
+                        alignItems="center"
+                        minHeight={48}
+                      >
+                        {meaningInput ? (
+                          <Text fontSize={20} color={getMeaningInputColor()}>
+                            {meaningInput}
+                          </Text>
+                        ) : (
+                          <Text fontSize={20} color={colors.textMuted}>
+                            meaning
+                          </Text>
+                        )}
+                        {activeInput === 'meaning' && meaningState === 'hidden' && (
+                          <Animated.View
+                            style={[
+                              {
+                                width: 2,
+                                height: 24,
+                                backgroundColor: '#FFFFFF',
+                                marginLeft: 2,
+                              },
+                              cursorStyle,
+                            ]}
+                          />
+                        )}
+                      </XStack>
+                    </Pressable>
+                    {/* Show correct meaning on error */}
+                    {meaningState === 'wrong' && (
+                      <Text fontSize="$3" color={colors.error}>
+                        → {currentQuestion.correctMeaning}
+                      </Text>
+                    )}
                   </YStack>
-                )}
+                </YStack>
               </YStack>
             </YStack>
 
-            {/* Hidden input - no autoFocus, user taps to activate */}
+            {/* Hidden inputs - user taps to activate */}
             <TextInput
-              ref={inputRef}
-              value={inputValue}
-              onChangeText={handleInputChange}
+              ref={readingInputRef}
+              value={readingInput}
+              onChangeText={handleReadingChange}
+              onSubmitEditing={() => {
+                // Move to meaning input on submit
+                focusMeaning();
+              }}
+              autoCorrect={false}
+              autoCapitalize="none"
+              blurOnSubmit={false}
+              style={{
+                position: 'absolute',
+                opacity: 0,
+                height: 0,
+                width: 0,
+              }}
+            />
+            <TextInput
+              ref={meaningInputRef}
+              value={meaningInput}
+              onChangeText={handleMeaningChange}
               onSubmitEditing={handleSubmit}
               autoCorrect={false}
               autoCapitalize="none"
