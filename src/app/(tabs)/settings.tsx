@@ -114,8 +114,7 @@ export default function SettingsScreen() {
 
   const handleConnect = () => {
     testWanikaniKey(wanikaniKey);
-    // Bunpro disabled until API is documented
-    // testBunproKey(bunproKey);
+    testBunproKey(bunproKey);
   };
 
   const renderStatus = (status: ConnectionStatus, service: string) => {
@@ -211,25 +210,19 @@ export default function SettingsScreen() {
               {renderStatus(wanikaniStatus, 'WaniKani')}
             </YStack>
 
-            {/* Bunpro - Disabled until API is documented */}
-            <YStack gap={8} opacity={0.5}>
-              <XStack justifyContent="space-between" alignItems="center">
-                <Text fontSize="$4" color="$textPrimary" fontWeight="$5">
-                  Bunpro
-                </Text>
-                <Text fontSize="$2" color="$textMuted">
-                  Coming soon
-                </Text>
-              </XStack>
+            {/* Bunpro */}
+            <YStack gap={8}>
+              <Text fontSize="$4" color="$textPrimary" fontWeight="$5">
+                Bunpro
+              </Text>
               <TextInput
                 value={bunproKey}
                 onChangeText={setBunproKey}
-                placeholder="API not yet available"
+                placeholder="Enter your API key"
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}
-                editable={false}
                 style={{
                   backgroundColor: colors.surface,
                   borderRadius: 12,
@@ -240,6 +233,7 @@ export default function SettingsScreen() {
                   borderColor: colors.border,
                 }}
               />
+              {renderStatus(bunproStatus, 'Bunpro')}
             </YStack>
 
             {/* Connect Button */}

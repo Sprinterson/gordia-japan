@@ -10,6 +10,7 @@ import { LiquidBackground } from '@/shared/components/ui/LiquidBackground';
 import { ReviewTriggerCard } from '@/features/dashboard/components/ReviewTriggerCard';
 import { QuickStatCard } from '@/features/dashboard/components/QuickStatCard';
 import { syncWaniKani, getReviewCount } from '@/services/sync/wanikaniSync';
+import { syncBunpro, getBunproReviewCount } from '@/services/sync/bunproSync';
 import { hasApiKeys } from '@/services/auth/storage';
 
 export default function HomeScreen() {
@@ -20,21 +21,40 @@ export default function HomeScreen() {
   const [todayProgress] = useState('0/0'); // TODO: track daily progress
   const [streak] = useState(0); // TODO: calculate streak
 
-  // Sync on mount if API key exists
+  // Sync on mount if API keys exist
   useEffect(() => {
     const initSync = async () => {
       const keys = await hasApiKeys();
-      if (keys.wanikani) {
-        setIsSyncing(true);
-        try {
-          await syncWaniKani();
-          const count = await getReviewCount();
-          setReviewCount(count);
-        } catch (error) {
-          console.error('Sync failed:', error);
-        } finally {
-          setIsSyncing(false);
+
+      if (!keys.wanikani && !keys.bunpro) {
+        return;
+      }
+
+      setIsSyncing(true);
+      try {
+        // Sync both sources in parallel
+        const syncPromises: Promise<any>[] = [];
+
+        if (keys.wanikani) {
+          syncPromises.push(syncWaniKani());
         }
+        if (keys.bunpro) {
+          syncPromises.push(syncBunpro());
+        }
+
+        await Promise.all(syncPromises);
+
+        // Get combined review count
+        const [wkCount, bpCount] = await Promise.all([
+          keys.wanikani ? getReviewCount() : Promise.resolve(0),
+          keys.bunpro ? getBunproReviewCount() : Promise.resolve(0),
+        ]);
+
+        setReviewCount(wkCount + bpCount);
+      } catch (error) {
+        console.error('Sync failed:', error);
+      } finally {
+        setIsSyncing(false);
       }
     };
 

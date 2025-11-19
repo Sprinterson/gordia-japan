@@ -50,6 +50,40 @@ interface BunproApiResponse {
   data: BunproUserData;
 }
 
+// Study Queue types
+export interface BunproStudyQueueItem {
+  grammar_point_id: number;
+  times_correct: number;
+  times_incorrect: number;
+  streak: number;
+  next_review_date: string;
+  created_at: string;
+  updated_at: string;
+  grammar_point: {
+    id: number;
+    title: string;
+    meaning: string;
+    caution: string | null;
+    structure: string;
+    level: string;
+    lesson_id: number;
+    nuance: string | null;
+    incomplete: boolean;
+    grammar_order: number;
+  };
+}
+
+interface BunproStudyQueueResponse {
+  requested_information: BunproStudyQueueItem[];
+}
+
+export class RateLimitError extends BunproError {
+  constructor() {
+    super('Too many requests', 429);
+    this.name = 'RateLimitError';
+  }
+}
+
 /**
  * Fetch user information from Bunpro
  */
@@ -61,7 +95,7 @@ export async function fetchUser(apiKey: string): Promise<BunproUser> {
     const response = await fetch(`${BASE_URL}/user`, {
       method: 'GET',
       headers: {
-        'Authorization': `Token token=${apiKey}`,
+        'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
       signal: controller.signal,
@@ -71,6 +105,10 @@ export async function fetchUser(apiKey: string): Promise<BunproUser> {
 
     if (response.status === 401) {
       throw new InvalidApiKeyError();
+    }
+
+    if (response.status === 429) {
+      throw new RateLimitError();
     }
 
     if (!response.ok) {
@@ -86,6 +124,58 @@ export async function fetchUser(apiKey: string): Promise<BunproUser> {
       ghostReviewCount: json.data.ghost_review_count,
       createdAt: json.data.created_at,
     };
+  } catch (error) {
+    clearTimeout(timeoutId);
+
+    if (error instanceof BunproError) {
+      throw error;
+    }
+
+    if (error instanceof Error) {
+      if (error.name === 'AbortError') {
+        throw new NetworkError('Request timeout');
+      }
+      throw new NetworkError(error.message);
+    }
+
+    throw new NetworkError('Unknown error');
+  }
+}
+
+/**
+ * Fetch study queue (reviews) from Bunpro
+ */
+export async function fetchStudyQueue(apiKey: string): Promise<BunproStudyQueueItem[]> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${BASE_URL}/study_queue`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status === 401) {
+      throw new InvalidApiKeyError();
+    }
+
+    if (response.status === 429) {
+      throw new RateLimitError();
+    }
+
+    if (!response.ok) {
+      throw new BunproError(`API error: ${response.status}`, response.status);
+    }
+
+    const json: BunproStudyQueueResponse = await response.json();
+
+    return json.requested_information || [];
   } catch (error) {
     clearTimeout(timeoutId);
 

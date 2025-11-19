@@ -273,7 +273,7 @@ async function saveAssignmentsToDatabase(assignments: WaniKaniAssignment[]): Pro
 }
 
 /**
- * Get review queue - items available for review
+ * Get review queue - items available for review (all sources)
  */
 export async function getReviewQueue(limit: number = 10): Promise<ReviewItem[]> {
   const reviewItems = database.get<ReviewItem>('review_items');
@@ -281,7 +281,6 @@ export async function getReviewQueue(limit: number = 10): Promise<ReviewItem[]> 
 
   return reviewItems
     .query(
-      Q.where('source', 'wanikani'),
       Q.where('is_unlocked', true),
       Q.where('is_burned', false),
       Q.where('next_review_at', Q.lte(now)),
@@ -291,7 +290,7 @@ export async function getReviewQueue(limit: number = 10): Promise<ReviewItem[]> 
 }
 
 /**
- * Get total count of available reviews
+ * Get total count of available reviews (WaniKani only)
  */
 export async function getReviewCount(): Promise<number> {
   const reviewItems = database.get<ReviewItem>('review_items');
