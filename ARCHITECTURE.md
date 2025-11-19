@@ -1,5 +1,124 @@
 # Gordia Japan - Project Architecture
 
+---
+
+## Team Roles & AI Collaboration Workflow
+
+Ce projet utilise une équipe hybride humain-IA avec des rôles clairement définis.
+
+### Rôles
+
+| Agent | Rôle | Responsabilités |
+|-------|------|-----------------|
+| **Gemini 3 Pro** | Lead Product / CTO | Vision produit, décisions stratégiques, validation finale, priorisation des features |
+| **Claude Code** | Tech Lead | Architecture technique, review du code Cursor, coordination, rapports au CTO |
+| **Cursor** | Développeur Full Stack | Implémentation des features, écriture du code, tests |
+
+### Workflow de Collaboration
+
+```
+┌─────────────┐     Instructions      ┌─────────────┐      Tâches       ┌─────────────┐
+│   Gemini 3  │ ───────────────────> │ Claude Code │ ───────────────> │   Cursor    │
+│  (CTO)      │                      │ (Tech Lead) │                   │   (Dev)     │
+└─────────────┘                      └─────────────┘                   └─────────────┘
+      ↑                                     │                                │
+      │                                     │                                │
+      │         Rapport Exécutif            │      Code Review (gord-ia)     │
+      └─────────────────────────────────────┴────────────────────────────────┘
+```
+
+### Cycle de Développement
+
+#### 1. Instructions du CTO → Tech Lead
+Le CTO (Gemini 3 Pro) donne les directives stratégiques et les priorités au Tech Lead.
+
+#### 2. Tech Lead → Développeur
+Claude Code :
+- Traduit les directives en tâches techniques précises
+- Rédige les prompts pour Cursor avec contexte gord-ia
+- Définit les critères d'acceptance
+
+#### 3. Développeur → Code
+Cursor :
+- Implémente selon le format gord-ia (PLAN → PATCH → CHECKS → etc.)
+- Respecte les règles techniques du projet
+- Fournit un CTO Summary après chaque tâche
+
+#### 4. Tech Lead → Code Review
+Claude Code évalue le travail de Cursor en utilisant le framework gord-ia :
+
+**Checklist de validation :**
+```
+CHECKS (obligatoire)
+├── ✅/❌ Accessibilité : [détails]
+├── ✅/❌ Performance : [détails]
+├── ✅/❌ Sécurité : [détails]
+└── ✅/❌ Standards : [conformité aux règles projet]
+
+VALIDATION
+├── ✅ APPROVED : Code conforme, peut être mergé
+├── 🔄 CHANGES REQUESTED : Corrections nécessaires [liste]
+└── ❌ REJECTED : Problème majeur [explication]
+```
+
+Si corrections nécessaires → Instructions détaillées renvoyées à Cursor.
+
+#### 5. Tech Lead → Rapport au CTO
+Après validation (ou blocage), Claude Code fournit un rapport complet :
+
+```markdown
+## Rapport d'Avancement pour CTO
+
+### Tâche Complétée
+**Description**: [Ce qui a été fait]
+**Fichiers modifiés**: [Liste]
+**Status**: ✅ Validé / 🔄 En correction / ❌ Bloqué
+
+### Évaluation Technique
+**Qualité du code**: [Note /10 + justification]
+**Conformité standards**: [% conformité]
+**Points forts**: [Ce qui est bien fait]
+**Points d'amélioration**: [Ce qui pourrait être mieux]
+
+### Impact Produit
+**Valeur ajoutée**: [Bénéfice utilisateur]
+**Risques identifiés**: [Avec mitigations]
+**Dette technique**: [Si applicable]
+
+### Prochaines Étapes
+**Recommandations**: [Tâches suivantes suggérées]
+**Dépendances**: [Blockers éventuels]
+**Questions pour le CTO**: [Décisions à prendre]
+
+### Métriques
+- Tests: [Pass/Fail + coverage]
+- Build: [Status]
+- Performance: [Si mesurée]
+```
+
+#### 6. CTO → Nouvelles Instructions
+Gemini 3 Pro :
+- Analyse le rapport
+- Valide ou ajuste les priorités
+- Donne les prochaines instructions
+
+### Communication
+
+**Tech Lead → CTO** : Rapports structurés, questions stratégiques, alertes risques
+**Tech Lead → Dev** : Prompts techniques précis, feedback de review, instructions de correction
+**Dev → Tech Lead** : Code + CTO Summary format gord-ia
+
+### Escalade
+
+| Situation | Action |
+|-----------|--------|
+| Blocage technique | Tech Lead propose solutions alternatives au CTO |
+| Décision d'architecture | Tech Lead présente options avec pros/cons au CTO |
+| Retard significatif | Tech Lead alerte avec impact et plan de rattrapage |
+| Risque sécurité/perf | Tech Lead escalade immédiatement avec recommandations |
+
+---
+
 ## Folder Structure
 
 ```
