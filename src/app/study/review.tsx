@@ -24,6 +24,7 @@ import { colors } from '@/theme/colors';
 import { getReviewQueue, updateAfterReview } from '@/services/sync/wanikaniSync';
 import { ReviewItem } from '@/database/models';
 import { compareReading, compareMeaning, toHiragana } from '@/shared/utils/japanese';
+import { findGrammarInSentence, GrammarPattern } from '@/data/grammarPatterns';
 
 // Review item interface for UI (double input: reading + meaning)
 interface ReviewQuestion {
@@ -42,6 +43,12 @@ interface ReviewQuestion {
     ja: string;
     en: string;
   };
+  // Detected grammar patterns in context sentence
+  grammarMatches?: Array<{
+    pattern: GrammarPattern;
+    match: string;
+    index: number;
+  }>;
 }
 
 // Mode type - will come from navigation params later
@@ -86,6 +93,16 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
       readings = [item.primaryReading || ''];
     }
 
+    // Detect grammar patterns in context sentence (default to N3 level)
+    let grammarMatches: Array<{ pattern: GrammarPattern; match: string; index: number }> | undefined;
+    if (contextSentence) {
+      grammarMatches = findGrammarInSentence(contextSentence.ja, 'N3');
+      // Limit to top 3 most relevant matches
+      if (grammarMatches.length > 3) {
+        grammarMatches = grammarMatches.slice(0, 3);
+      }
+    }
+
     // Only add if we have at least meanings
     if (meanings.length > 0) {
       questions.push({
@@ -98,6 +115,7 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
         meaningAnswers: meanings,
         correctMeaning: item.primaryMeaning,
         contextSentence,
+        grammarMatches,
       });
     }
   }
@@ -522,6 +540,36 @@ export default function ReviewScreen() {
                     >
                       {currentQuestion.contextSentence.en}
                     </Text>
+
+                    {/* Grammar patterns detected */}
+                    {currentQuestion.grammarMatches && currentQuestion.grammarMatches.length > 0 && (
+                      <XStack
+                        marginTop={12}
+                        paddingTop={12}
+                        borderTopWidth={1}
+                        borderTopColor="rgba(255, 255, 255, 0.1)"
+                        flexWrap="wrap"
+                        justifyContent="center"
+                        gap={8}
+                      >
+                        {currentQuestion.grammarMatches.map((gm, idx) => (
+                          <YStack
+                            key={idx}
+                            backgroundColor="rgba(135, 206, 235, 0.15)"
+                            paddingHorizontal={8}
+                            paddingVertical={4}
+                            borderRadius={8}
+                          >
+                            <Text fontSize={11} color={colors.inputDefault} fontWeight="$5">
+                              {gm.pattern.name}
+                            </Text>
+                            <Text fontSize={10} color="$textMuted">
+                              {gm.pattern.meaning}
+                            </Text>
+                          </YStack>
+                        ))}
+                      </XStack>
+                    )}
                   </YStack>
                 )}
 
