@@ -2,23 +2,49 @@
  * Home - Le Hub Zen
  */
 
+import { useEffect, useState } from 'react';
 import { YStack, XStack, Text } from 'tamagui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LiquidBackground } from '@/shared/components/ui/LiquidBackground';
 import { ReviewTriggerCard } from '@/features/dashboard/components/ReviewTriggerCard';
 import { QuickStatCard } from '@/features/dashboard/components/QuickStatCard';
+import { syncWaniKani, getReviewCount } from '@/services/sync/wanikaniSync';
+import { hasApiKeys } from '@/services/auth/storage';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
 
-  // Mock data - will be replaced with real data from WatermelonDB
-  const reviewCount = 42;
-  const todayProgress = '8/15';
-  const streak = 7;
+  const [reviewCount, setReviewCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [todayProgress] = useState('0/0'); // TODO: track daily progress
+  const [streak] = useState(0); // TODO: calculate streak
+
+  // Sync on mount if API key exists
+  useEffect(() => {
+    const initSync = async () => {
+      const keys = await hasApiKeys();
+      if (keys.wanikani) {
+        setIsSyncing(true);
+        try {
+          await syncWaniKani();
+          const count = await getReviewCount();
+          setReviewCount(count);
+        } catch (error) {
+          console.error('Sync failed:', error);
+        } finally {
+          setIsSyncing(false);
+        }
+      }
+    };
+
+    initSync();
+  }, []);
 
   const handleStartReview = () => {
-    router.push('/study/review');
+    if (reviewCount > 0) {
+      router.push('/study/review');
+    }
   };
 
   return (
@@ -41,7 +67,11 @@ export default function HomeScreen() {
         </YStack>
 
         {/* Review Trigger - Main CTA */}
-        <ReviewTriggerCard count={reviewCount} onStart={handleStartReview} />
+        <ReviewTriggerCard
+          count={reviewCount}
+          onStart={handleStartReview}
+          isSyncing={isSyncing}
+        />
 
         {/* Quick Stats */}
         <XStack gap={16}>

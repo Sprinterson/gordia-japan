@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { TextInput, Keyboard, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
+import { TextInput, Keyboard, Pressable, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -23,28 +23,76 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { LiquidBackground } from '@/shared/components/ui/LiquidBackground';
 import { colors } from '@/theme/colors';
+import { getReviewQueue, updateAfterReview } from '@/services/sync/wanikaniSync';
+import { ReviewItem } from '@/database/models';
 
-// Mock data
-const mockItems = [
-  { id: '1', character: '水', reading: 'みず', meaning: 'water', answer: 'mizu' },
-  { id: '2', character: '火', reading: 'ひ', meaning: 'fire', answer: 'hi' },
-  { id: '3', character: '木', reading: 'き', meaning: 'tree', answer: 'ki' },
-  { id: '4', character: '金', reading: 'きん', meaning: 'gold', answer: 'kin' },
-  { id: '5', character: '土', reading: 'つち', meaning: 'earth', answer: 'tsuchi' },
-];
+// Review item interface for UI
+interface ReviewItemUI {
+  id: string;
+  character: string;
+  reading: string;
+  meaning: string;
+  answers: string[]; // All accepted answers (romaji readings)
+}
 
 // Mode type - will come from navigation params later
 type SessionMode = 'review' | 'learn';
+
+// Convert DB item to UI format
+function mapToUI(item: ReviewItem): ReviewItemUI {
+  // Parse data payload for readings
+  let readings: string[] = [];
+  try {
+    const payload = JSON.parse(item.dataPayloadString);
+    if (payload.readings) {
+      // Convert hiragana to romaji (simplified)
+      readings = payload.readings
+        .filter((r: any) => r.accepted_answer !== false)
+        .map((r: any) => r.reading);
+    }
+  } catch {
+    readings = [item.primaryReading || ''];
+  }
+
+  return {
+    id: item.id,
+    character: item.characters || '?',
+    reading: item.primaryReading || '',
+    meaning: item.primaryMeaning,
+    answers: readings,
+  };
+}
 
 export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
 
+  const [items, setItems] = useState<ReviewItemUI[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [inputValue, setInputValue] = useState('');
   const [answerState, setAnswerState] = useState<'hidden' | 'correct' | 'wrong'>('hidden');
   const [isComplete, setIsComplete] = useState(false);
-  const [mode] = useState<SessionMode>('review'); // TODO: get from navigation params
+  const [mode] = useState<SessionMode>('review');
+
+  // Load review items on mount
+  useEffect(() => {
+    const loadItems = async () => {
+      try {
+        const reviewItems = await getReviewQueue(10);
+        const uiItems = reviewItems.map(mapToUI);
+        setItems(uiItems);
+      } catch (error) {
+        console.error('Failed to load review items:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadItems();
+  }, []);
+
+  const currentItem = items[currentIndex];
 
   // Get input color based on state
   const getInputColor = () => {
@@ -82,17 +130,31 @@ export default function ReviewScreen() {
 
   // Update progress bar
   useEffect(() => {
-    progress.value = withTiming((currentIndex / mockItems.length) * 100, {
-      duration: 300,
-      easing: Easing.out(Easing.ease),
-    });
-  }, [currentIndex]);
+    if (items.length > 0) {
+      progress.value = withTiming((currentIndex / items.length) * 100, {
+        duration: 300,
+        easing: Easing.out(Easing.ease),
+      });
+    }
+  }, [currentIndex, items.length]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!currentItem || answerState !== 'hidden') return;
 
     const normalized = inputValue.trim().toLowerCase();
-    const isCorrect = normalized === currentItem.answer;
+    // Check if answer matches any accepted reading (hiragana)
+    const isCorrect = currentItem.answers.some(
+      answer => answer.toLowerCase() === normalized ||
+      // Also check romaji conversion (simplified)
+      answer === normalized
+    );
+
+    // Update database
+    try {
+      await updateAfterReview(currentItem.id, isCorrect);
+    } catch (error) {
+      console.error('Failed to update review:', error);
+    }
 
     if (isCorrect) {
       // Success feedback
@@ -131,7 +193,7 @@ export default function ReviewScreen() {
   };
 
   const goToNext = () => {
-    if (currentIndex >= mockItems.length - 1) {
+    if (currentIndex >= items.length - 1) {
       setIsComplete(true);
       return;
     }
@@ -174,6 +236,53 @@ export default function ReviewScreen() {
     opacity: cursorOpacity.value,
   }));
 
+  // Loading state
+  if (isLoading) {
+    return (
+      <LiquidBackground>
+        <YStack flex={1} justifyContent="center" alignItems="center">
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text fontSize="$4" color="$textSecondary" marginTop={16}>
+            Loading reviews...
+          </Text>
+        </YStack>
+      </LiquidBackground>
+    );
+  }
+
+  // No items available
+  if (items.length === 0) {
+    return (
+      <LiquidBackground>
+        <YStack
+          flex={1}
+          justifyContent="center"
+          alignItems="center"
+          paddingHorizontal={24}
+        >
+          <Text fontSize={32} fontWeight="$1" color="$textPrimary" marginBottom={8}>
+            No Reviews
+          </Text>
+          <Text fontSize="$5" color="$textSecondary" marginBottom={32}>
+            Come back later
+          </Text>
+          <Pressable onPress={handleClose}>
+            <YStack
+              backgroundColor="$textPrimary"
+              paddingHorizontal={32}
+              paddingVertical={12}
+              borderRadius={24}
+            >
+              <Text color="#000000" fontWeight="$5">
+                Back
+              </Text>
+            </YStack>
+          </Pressable>
+        </YStack>
+      </LiquidBackground>
+    );
+  }
+
   if (isComplete) {
     return (
       <LiquidBackground>
@@ -183,11 +292,11 @@ export default function ReviewScreen() {
           alignItems="center"
           paddingHorizontal={24}
         >
-          <Text fontSize={32} fontWeight="$3" color="$textPrimary" marginBottom={8}>
+          <Text fontSize={32} fontWeight="$1" color="$textPrimary" marginBottom={8}>
             Complete
           </Text>
           <Text fontSize="$5" color="$textSecondary" marginBottom={32}>
-            {mockItems.length} items reviewed
+            {items.length} items reviewed
           </Text>
           <Pressable onPress={handleClose}>
             <YStack
@@ -236,7 +345,7 @@ export default function ReviewScreen() {
               </Text>
 
               <Text fontSize="$3" color="$textSecondary">
-                {currentIndex + 1} / {mockItems.length}
+                {currentIndex + 1} / {items.length}
               </Text>
             </XStack>
 

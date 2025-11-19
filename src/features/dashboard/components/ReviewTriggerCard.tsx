@@ -3,7 +3,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import Animated, {
   useAnimatedStyle,
@@ -19,9 +19,10 @@ import { colors } from '@/theme/colors';
 interface ReviewTriggerCardProps {
   count: number;
   onStart: () => void;
+  isSyncing?: boolean;
 }
 
-export const ReviewTriggerCard = ({ count, onStart }: ReviewTriggerCardProps): JSX.Element => {
+export const ReviewTriggerCard = ({ count, onStart, isSyncing = false }: ReviewTriggerCardProps): JSX.Element => {
   const glowOpacity = useSharedValue(0.3);
   const buttonScale = useSharedValue(1);
 
@@ -59,22 +60,30 @@ export const ReviewTriggerCard = ({ count, onStart }: ReviewTriggerCardProps): J
       <YStack alignItems="center" gap={24}>
         {/* Review count */}
         <YStack alignItems="center" gap={4}>
-          <Text
-            fontSize={80}
-            fontWeight="$3"
-            color="$textPrimary"
-            lineHeight={90}
-          >
-            {count}
-          </Text>
-          <Text
-            fontSize="$1"
-            letterSpacing={2}
-            color="$textSecondary"
-            textTransform="uppercase"
-          >
-            REVIEWS
-          </Text>
+          {isSyncing ? (
+            <YStack height={90} justifyContent="center">
+              <ActivityIndicator size="large" color={colors.accent} />
+            </YStack>
+          ) : (
+            <Text
+              fontSize={80}
+              fontWeight="$1"
+              color="$textPrimary"
+              lineHeight={90}
+            >
+              {count}
+            </Text>
+          )}
+          <XStack alignItems="center" gap={8}>
+            <Text
+              fontSize="$1"
+              letterSpacing={2}
+              color="$textSecondary"
+              textTransform="uppercase"
+            >
+              {isSyncing ? 'SYNCING...' : 'REVIEWS'}
+            </Text>
+          </XStack>
         </YStack>
 
         {/* Start button with glow */}
