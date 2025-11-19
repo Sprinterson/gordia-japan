@@ -243,7 +243,7 @@ gordia-japan/
 │   │       └── common.ts
 │   │
 │   ├── database/                     # WatermelonDB layer
-│   │   ├── index.ts                  # Database initialization
+│   │   ├── index.tsx                 # Database initialization + Provider
 │   │   ├── schema.ts                 # Schema definition
 │   │   ├── models/
 │   │   │   └── index.ts              # Model classes
