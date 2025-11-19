@@ -29,9 +29,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
-      "expo-font",
-      "@nozbe/watermelondb/jsi-installer-plugin"
+      "expo-router"
     ],
     "experiments": {
       "typedRoutes": true
@@ -43,4 +41,3 @@
     }
   }
 }
-

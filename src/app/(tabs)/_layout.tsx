@@ -1,17 +1,31 @@
-import { Tabs } from 'expo-router'
-import { Circle, Home } from '@tamagui/lucide-icons'
+/**
+ * Tabs Layout with FloatingDock
+ */
+
+import { Tabs } from 'expo-router';
+import { FloatingDock } from '@/shared/components/navigation/FloatingDock';
 
 export default function TabsLayout() {
   return (
-    <Tabs screenOptions={{ headerShown: false }}>
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: { display: 'none' }, // Hide default tab bar
+      }}
+      tabBar={(props) => <FloatingDock {...props} />}
+    >
       <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ color }) => <Home color={color} />,
-        }}
+        name="home"
+        options={{ title: 'Home' }}
+      />
+      <Tabs.Screen
+        name="dashboard"
+        options={{ title: 'Dashboard' }}
+      />
+      <Tabs.Screen
+        name="library"
+        options={{ title: 'Library' }}
       />
     </Tabs>
-  )
+  );
 }
-

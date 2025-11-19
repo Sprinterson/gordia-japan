@@ -1,6 +1,51 @@
 # Gordia Japan - Technical Constitution
 # Rules for Cursor AI Developer
 
+## FRAMEWORK GORD-IA — MANDATORY
+
+**This project uses the gord-ia framework for structured AI interactions.**
+
+### Reference Documents
+- **CLAUDE.md** — Full framework contract (OUTPUT CONTRACT, progressive disclosure, propose-only)
+- **.ai/AI-GUIDE.md** — Guide for AI usage
+- **.ai/context/** — Project context (overview, standards, playbooks)
+
+### OUTPUT CONTRACT (MANDATORY FOR ALL RESPONSES)
+
+**Every response MUST follow this strict format (8 sections in order):**
+
+1. **PLAN** — Compris, Contexte (L1/L2/L3), Actions
+2. **PATCH** — Code changes (if +apply or proposal)
+3. **COMMANDES** — CLI commands if needed
+4. **TESTS** — Test results (if +tests flag)
+5. **CHECKS** — ✓/✗ Accessibilité, Performance, Sécurité, Standards (ALWAYS required)
+6. **DOC-NOTES** — Breaking changes, migrations (if applicable)
+7. **RISQUES** — Risks identified + mitigations
+8. **NEXT** — Suggested next steps
+
+### Progressive Disclosure
+
+- **L1 (default)** — Load `.ai/context/overview.md` + `standards/code.md` + `standards/git.md` before every response
+- **L2** — L1 + playbooks + specific standards (if complex task)
+- **L3** — L2 + alternatives.md + edge-cases.md + adr/ (if advanced)
+
+### Propose-Only Default
+
+- **Default mode**: Propose changes only (no file writes)
+- **+apply flag**: Execute changes (write files, run commands)
+- **Always verify file existence** before creating (UPDATE-FIRST principle)
+
+### Pre-Flight Checklist (Before Every Response)
+
+- [ ] Context L1 loaded?
+- [ ] File existence verified before creating?
+- [ ] OUTPUT CONTRACT format followed?
+- [ ] CHECKS section included?
+
+**See CLAUDE.md for complete framework documentation.**
+
+---
+
 ## CORE PRINCIPLES - THE "10M$ APP" STANDARD
 
 You are building a premium Japanese learning application. Every decision must prioritize:
@@ -264,12 +309,12 @@ Remember: We're building a $10M quality app. Every shortcut today is technical d
 
 ## MANDATORY WORKFLOW AFTER EACH TASK
 
-### 1. Executive Summary for CTO (Gemini 3 Pro)
+### 1. Executive Summary for Tech Lead (Claude Code)
 
 After completing any task, provide a brief summary in the following format:
 
 ```markdown
-## Summary for CTO
+## Summary for Tech Lead
 
 **Task**: [What was accomplished]
 **Impact**: [Why it matters for the product]

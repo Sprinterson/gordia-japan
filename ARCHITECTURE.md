@@ -402,3 +402,89 @@ Le fichier `.cursorrules` contient nos règles techniques strictes (Tamagui, Typ
 Le contrat gord-ia (CLAUDE.md) et nos règles techniques sont complémentaires :
 - **gord-ia** : Structure des interactions, progressive disclosure, validation obligatoire
 - **.cursorrules** : Règles de code spécifiques (pas de StyleSheet.create, tokens Tamagui, etc.)
+
+---
+
+## Sitemap MVP & User Flow
+
+### Architecture de Navigation (Routes Expo)
+
+```
+gordia-japan/
+├── (auth)/                    # Groupe Public
+│   └── onboarding            # Saisie API keys + premier sync
+│
+├── (tabs)/                    # Groupe Privé (cœur de l'app)
+│   ├── home                  # Hub principal - ReviewTriggerCard
+│   ├── dashboard             # Stats Bento Grid + Heatmap
+│   └── library               # Dictionnaire unifié
+│
+└── study/                     # Mode Immersif (sans tabs)
+    ├── review                # Session d'étude active
+    └── learning              # Nouvelles leçons
+```
+
+### Happy Path (Parcours Utilisateur Idéal)
+
+#### 1. L'Ouverture (The Wake Up)
+- L'utilisateur lance l'app
+- Fond noir profond qui s'illumine en bleu nuit (pas de splash blanc)
+- Dashboard apparaît en fondu, chiffres s'incrémentent (animation compteur)
+- Haptic subtil confirme que l'app est prête
+
+#### 2. La Décision (The Call)
+- Bouton "Start Session" pulse doucement (Neon Glow)
+- Learning Queue défile horizontalement (cartes verre givré)
+- Tap sur le bouton → Dashboard recule et devient flou
+- Interface session glisse par le bas
+
+#### 3. Le Flow de Révision (The Zone)
+- **Kanji (WaniKani)** :
+  - Caractère géant sur fond sombre
+  - Clavier s'ouvre automatiquement
+  - Correct → Éclat vert néon + son + vibration nette + swipe auto
+- **Grammaire (Bunpro)** :
+  - Phrase avec trou, contexte gris, focus blanc brillant
+  - Bouton "Ghost" pour indice
+
+#### 4. La Clôture (The Reward)
+- Écran résultat "Glass" : Accuracy 90%
+- Bouton "Generate Story" (Phase 2)
+- Retour au Dashboard
+
+### Scope des Sprints
+
+| Sprint | Focus | Statut |
+|--------|-------|--------|
+| 1 | Foundation (Expo, Tamagui, WatermelonDB) | ✅ |
+| 2 | Data & Typography (JSI, Noto Sans JP) | ✅ |
+| 3 | Design System "Liquid Sumi" + Navigation | ✅ |
+| 3.5 | Home & Dashboard UI (Bento Grid, Heatmap) | ✅ |
+| 4 | Onboarding + Premier Sync API | 📋 Next |
+| 5 | Session Review (le cœur) | 📋 |
+| 6 | Search/Library (FTS5) | 📋 |
+| 7 | Settings + Polish | 📋 |
+
+---
+
+## Design System : Liquid Sumi
+
+### Philosophie
+Fusion de l'esthétique **Linear Mobile** et de la philosophie japonaise **Ma** (espace) / **Shibui** (élégance sobre).
+
+### Composants Clés
+- **LiquidCard** : `src/shared/components/ui/LiquidCard.tsx` — BlurView + bordure hairline + sheen
+- **LiquidBackground** : `src/shared/components/ui/LiquidBackground.tsx` — Dégradé #0F1014 → #050507
+- **FloatingDock** : `src/shared/components/navigation/FloatingDock.tsx` — Tab bar flottante iOS 26
+
+### Palette
+- Background : `#0F1014` → `#050507`
+- Surface : `rgba(255, 255, 255, 0.03)`
+- Text Primary : `#EDEDEF`
+- Accent : `#5E6AD2` (Indigo)
+
+### Règles
+- **Dark Mode Only**
+- **No StyleSheet.create** — Tamagui ou composants Liquid Sumi uniquement
+- **Gap minimum 20px** (Ma)
+- Voir `.ai/context/standards/ui-design.md` pour les détails complets
