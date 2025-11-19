@@ -1,0 +1,296 @@
+# Gordia Japan - Technical Constitution
+# Rules for Cursor AI Developer
+
+## CORE PRINCIPLES - THE "10M$ APP" STANDARD
+
+You are building a premium Japanese learning application. Every decision must prioritize:
+1. **Performance** - 60fps animations, instant data access, zero jank
+2. **Offline-First** - App works perfectly without internet
+3. **Type Safety** - No `any`, no shortcuts, full TypeScript strict mode
+4. **Consistency** - One way to do things, everywhere
+
+---
+
+## ABSOLUTE RULES (NON-NEGOTIABLE)
+
+### Styling & UI
+- **NEVER use `StyleSheet.create()`** - Use only Tamagui styled components and props
+- **NEVER use inline styles** - Extract to Tamagui components or use theme tokens
+- **NEVER use hardcoded colors/spacing** - Always use `$` theme tokens (`$color.primary`, `$space.md`)
+- **ALWAYS use Tamagui components** - `<Text>`, `<Button>`, `<XStack>`, `<YStack>`, etc.
+- **ALWAYS support dark mode** - Use semantic color tokens that auto-switch
+
+### TypeScript
+- **NEVER use `any`** - Use `unknown` and type guards if truly necessary
+- **EVERY component must be typed** - Props interface required
+- **EVERY function must have typed returns** - No implicit `any` returns
+- **EXPORT types alongside functions** - Co-locate types with their usage
+
+### Data & State
+- **NEVER fetch data directly in components** - Use TanStack Query hooks
+- **NEVER show blocking loaders for data** - Display cached/skeleton UI immediately
+- **ALWAYS query WatermelonDB first** - API syncs in background via TanStack Query
+- **ALWAYS implement optimistic updates** - Update local DB before API call, rollback on failure
+- **ALWAYS add `needs_sync` flag** - Mark records modified offline for later sync
+
+### Performance
+- **NEVER use `useEffect` for derived state** - Use `useMemo` or compute inline
+- **ALWAYS memoize expensive components** - `React.memo()` with proper comparison
+- **ALWAYS use Reanimated for animations** - Never Animated API, never CSS transitions
+- **ALWAYS use `worklet` directive** - All animation callbacks on UI thread
+- **LAZY LOAD screens** - Use `React.lazy()` for non-critical routes
+
+### Code Organization
+- **Feature components stay in feature folders** - No shared components until used 3+ times
+- **Business logic in services, not hooks** - Hooks compose services and handle React lifecycle
+- **One export per file for components** - Except for `index.ts` barrels
+- **Co-locate tests with source** - `Component.tsx` + `Component.test.tsx`
+
+---
+
+## PATTERNS TO FOLLOW
+
+### Component Structure
+```typescript
+// ✅ CORRECT
+import { styled, Text, YStack } from 'tamagui';
+import { useReviewItem } from '../hooks/useReviewItem';
+
+interface ReviewCardProps {
+  itemId: string;
+  onComplete: (correct: boolean) => void;
+}
+
+export const ReviewCard = ({ itemId, onComplete }: ReviewCardProps) => {
+  const { item, isLoading } = useReviewItem(itemId);
+
+  // Component logic...
+
+  return (
+    <CardContainer>
+      <Text fontSize="$lg" color="$textPrimary">{item.characters}</Text>
+    </CardContainer>
+  );
+};
+
+const CardContainer = styled(YStack, {
+  padding: '$md',
+  backgroundColor: '$backgroundCard',
+  borderRadius: '$lg',
+});
+```
+
+### Data Fetching Pattern
+```typescript
+// ✅ CORRECT - Offline-first with background sync
+export const useReviewQueue = () => {
+  const database = useDatabase();
+
+  // 1. Always read from local DB first (instant)
+  const localItems = useObservableWithDatabase(
+    database.get('review_items').query(
+      Q.where('next_review_at', Q.lte(Date.now())),
+      Q.where('is_unlocked', true)
+    )
+  );
+
+  // 2. Background sync with API (non-blocking)
+  useQuery({
+    queryKey: ['reviews', 'sync'],
+    queryFn: () => syncReviewsFromAPI(),
+    staleTime: 5 * 60 * 1000, // 5 min
+    // Don't block UI on this
+  });
+
+  return { items: localItems, count: localItems.length };
+};
+```
+
+### Optimistic Update Pattern
+```typescript
+// ✅ CORRECT - Update locally first, sync later
+export const submitReview = async (
+  database: Database,
+  itemId: string,
+  correct: boolean
+) => {
+  const item = await database.get('review_items').find(itemId);
+
+  // 1. Calculate new SRS state
+  const newSrsStage = correct ? item.srsStage + 1 : Math.max(0, item.srsStage - 2);
+  const nextReview = calculateNextReview(newSrsStage);
+
+  // 2. Update local DB immediately (optimistic)
+  await database.write(async () => {
+    await item.update((record) => {
+      record.srsStage = newSrsStage;
+      record.nextReviewAt = nextReview;
+      record.needsSync = true; // Mark for background sync
+    });
+  });
+
+  // 3. Queue API call (will retry if offline)
+  await database.write(async () => {
+    await database.get('sync_queue').create((queue) => {
+      queue.operationType = 'review_submit';
+      queue.targetSource = item.source;
+      queue.payload = JSON.stringify({ itemId, correct });
+    });
+  });
+};
+```
+
+### Animation Pattern
+```typescript
+// ✅ CORRECT - Reanimated worklet on UI thread
+import Animated, {
+  useAnimatedStyle,
+  withSpring,
+  useSharedValue
+} from 'react-native-reanimated';
+
+export const AnimatedCard = ({ isCorrect }: { isCorrect: boolean }) => {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    return {
+      transform: [{ scale: withSpring(scale.value) }],
+    };
+  });
+
+  const onPress = () => {
+    scale.value = 0.95;
+    // ... then scale.value = 1
+  };
+
+  return <Animated.View style={animatedStyle} />;
+};
+```
+
+---
+
+## FORBIDDEN PATTERNS
+
+```typescript
+// ❌ NEVER DO THIS
+
+// No StyleSheet
+const styles = StyleSheet.create({ container: { padding: 16 } });
+
+// No any types
+const handleData = (data: any) => { ... };
+
+// No blocking loaders
+if (isLoading) return <ActivityIndicator />;
+
+// No direct API calls in components
+useEffect(() => {
+  fetch('/api/reviews').then(setData);
+}, []);
+
+// No hardcoded values
+<View style={{ padding: 16, backgroundColor: '#ffffff' }} />
+
+// No Animated API (use Reanimated)
+Animated.timing(opacity, { toValue: 1 }).start();
+```
+
+---
+
+## FILE NAMING CONVENTIONS
+
+- **Components**: `PascalCase.tsx` → `ReviewCard.tsx`
+- **Hooks**: `camelCase.ts` → `useReviewSession.ts`
+- **Services**: `camelCase.ts` → `reviewService.ts`
+- **Utils**: `camelCase.ts` → `answerValidator.ts`
+- **Types**: `camelCase.ts` → `api.ts`
+- **Constants**: `camelCase.ts` → `srsIntervals.ts`
+
+---
+
+## JAPANESE TEXT HANDLING
+
+- **Always use Noto Sans JP** for Japanese text
+- **Support furigana** with ruby annotations where needed
+- **Handle romaji → hiragana conversion** for answer input
+- **Normalize answers** - Accept both hiragana and katakana equivalents
+- **Consider text direction** - Some layouts may need RTL support
+
+---
+
+## ERROR HANDLING
+
+- **Never crash the app** - Catch errors, show user-friendly messages
+- **Log errors to analytics** - But sanitize personal data
+- **Provide retry mechanisms** - Especially for sync operations
+- **Show optimistic UI** - Even when errors occur, preserve user work
+
+---
+
+## COMMIT MESSAGE FORMAT
+
+```
+type(scope): description
+
+- feat: New feature
+- fix: Bug fix
+- refactor: Code restructure
+- perf: Performance improvement
+- style: Formatting only
+- test: Add/update tests
+- docs: Documentation
+```
+
+Example: `feat(reviews): add swipe gesture for answer submission`
+
+---
+
+## BEFORE EVERY PR
+
+1. [ ] No TypeScript errors (`npx tsc --noEmit`)
+2. [ ] No ESLint warnings (`npx eslint .`)
+3. [ ] All tests pass (`npm test`)
+4. [ ] App builds for iOS (`npx expo run:ios`)
+5. [ ] Tested offline mode (airplane mode)
+6. [ ] Animations run at 60fps (React DevTools Profiler)
+7. [ ] No `console.log` left in code
+
+---
+
+Remember: We're building a $10M quality app. Every shortcut today is technical debt tomorrow. When in doubt, choose the solution that scales.
+
+---
+
+## MANDATORY WORKFLOW AFTER EACH TASK
+
+### 1. Executive Summary for CTO (Gemini 3 Pro)
+
+After completing any task, provide a brief summary in the following format:
+
+```markdown
+## Summary for CTO
+
+**Task**: [What was accomplished]
+**Impact**: [Why it matters for the product]
+**Technical Decisions**: [Key choices made and why]
+**Next Steps**: [What should follow this work]
+**Risks/Blockers**: [Any concerns to flag]
+```
+
+### 2. Documentation Update
+
+**ALWAYS update documentation after each task:**
+
+- **ARCHITECTURE.md** - Update if folder structure, patterns, or key decisions change
+- **README.md** - Update setup instructions if dependencies/config change
+- **Inline JSDoc** - Document complex functions, especially in services
+- **Type definitions** - Keep types in `src/shared/types/` up to date
+
+**Documentation Checklist:**
+- [ ] New files/folders added to ARCHITECTURE.md tree
+- [ ] New patterns documented with examples
+- [ ] Breaking changes noted
+- [ ] Dependencies documented with version requirements
+
+This ensures knowledge transfer and maintains project health for the team.
