@@ -37,6 +37,11 @@ interface ReviewQuestion {
   // Meaning answers (english)
   meaningAnswers: string[];
   correctMeaning: string;
+  // Context sentence (optional)
+  contextSentence?: {
+    ja: string;
+    en: string;
+  };
 }
 
 // Mode type - will come from navigation params later
@@ -49,6 +54,7 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
   for (const item of items) {
     let meanings: string[] = [];
     let readings: string[] = [];
+    let contextSentence: { ja: string; en: string } | undefined;
 
     try {
       const payload = JSON.parse(item.dataPayloadString);
@@ -66,6 +72,15 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
           .filter((r: any) => r.accepted_answer !== false)
           .map((r: any) => r.reading);
       }
+
+      // Extract context sentence (pick first one for now)
+      if (payload.context_sentences && payload.context_sentences.length > 0) {
+        const sentence = payload.context_sentences[0];
+        contextSentence = {
+          ja: sentence.ja,
+          en: sentence.en,
+        };
+      }
     } catch {
       meanings = [item.primaryMeaning.toLowerCase()];
       readings = [item.primaryReading || ''];
@@ -82,6 +97,7 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
         correctReading: item.primaryReading || '',
         meaningAnswers: meanings,
         correctMeaning: item.primaryMeaning,
+        contextSentence,
       });
     }
   }
@@ -472,13 +488,42 @@ export default function ReviewScreen() {
                       fontSize: 80,
                       fontWeight: '300',
                       color: getTextColor(),
-                      marginBottom: 32,
+                      marginBottom: currentQuestion.contextSentence ? 16 : 32,
                     },
                     characterStyle,
                   ]}
                 >
                   {currentQuestion.character}
                 </Animated.Text>
+
+                {/* Context Sentence (if available) */}
+                {currentQuestion.contextSentence && (
+                  <YStack
+                    marginBottom={24}
+                    paddingHorizontal={16}
+                    paddingVertical={12}
+                    backgroundColor="rgba(255, 255, 255, 0.03)"
+                    borderRadius={12}
+                    maxWidth={320}
+                  >
+                    <Text
+                      fontSize="$4"
+                      color="$textPrimary"
+                      textAlign="center"
+                      lineHeight={24}
+                    >
+                      {currentQuestion.contextSentence.ja}
+                    </Text>
+                    <Text
+                      fontSize="$3"
+                      color="$textMuted"
+                      textAlign="center"
+                      marginTop={8}
+                    >
+                      {currentQuestion.contextSentence.en}
+                    </Text>
+                  </YStack>
+                )}
 
                 {/* Double Input Area */}
                 <YStack gap={24} width="100%" maxWidth={300}>
