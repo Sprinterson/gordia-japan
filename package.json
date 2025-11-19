@@ -11,6 +11,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@expo-google-fonts/noto-sans-jp": "^0.4.2",
     "@nozbe/watermelondb": "^0.27.1",
     "@tamagui/config": "^1.117.0",
     "@tamagui/core": "^1.117.0",
@@ -44,4 +45,3 @@
   },
   "private": true
 }
-
