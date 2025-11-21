@@ -74,6 +74,13 @@ export const colors = {
   panelOverlay: 'rgba(0, 0, 0, 0.9)',
   panelOverlayDark: 'rgba(0, 0, 0, 0.95)',
 
+  // Modal backdrop
+  modalBackdrop: 'rgba(0, 0, 0, 0.5)',
+
+  // Error box
+  errorBackground: 'rgba(255, 65, 54, 0.1)',
+  errorBorder: 'rgba(255, 65, 54, 0.3)',
+
   // Button variants
   buttonPrimarySurface: 'rgba(94, 106, 210, 0.12)',
   buttonPrimaryBorder: 'rgba(94, 106, 210, 0.3)',

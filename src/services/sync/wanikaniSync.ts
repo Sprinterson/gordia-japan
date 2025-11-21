@@ -13,11 +13,13 @@ import {
   advanceSRSStage,
   demoteSRSStage,
 } from '@/constants/srs';
-import { 
-  SUBJECTS_BATCH_SIZE, 
+import {
+  SUBJECTS_BATCH_SIZE,
   API_TIMEOUT_MS,
   LAST_SYNC_TIMESTAMP_KEY,
-  FULL_SYNC_INTERVAL_MS
+  FULL_SYNC_INTERVAL_MS,
+  SYNC_ERROR_COUNT_KEY,
+  LAST_SYNC_ERROR_KEY,
 } from '@/constants/sync';
 import { logger } from '@/utils/logger';
 import { cleanupDuplicateItems } from './cleanupDuplicates';
@@ -646,4 +648,46 @@ async function saveLastSyncTimestamp(timestamp: number): Promise<void> {
   } catch (error) {
     logger.error('WaniKaniSync', 'Failed to save last sync timestamp', error);
   }
+}
+
+export async function clearPendingFlags(): Promise<{ success: number; errors: number }> {
+  const apiKey = await getApiKey('wanikani');
+  if (!apiKey) {
+    throw new Error('WaniKani API key not found');
+  }
+
+  const reviewItems = database.get<ReviewItem>('review_items');
+  const pending = await reviewItems.query(Q.where('needs_sync', true)).fetch();
+
+  let successCount = 0;
+  let errorCount = 0;
+
+  for (const item of pending) {
+    try {
+      await database.write(async () => {
+        await item.update((record) => {
+          record.needsSync = false;
+        });
+      });
+      successCount++;
+    } catch (error) {
+      logger.error('clearPendingFlags', `Failed to clear flag for item ${item.id}`, error);
+      errorCount++;
+    }
+  }
+
+  if (errorCount === 0) {
+    await AsyncStorage.setItem(LAST_SYNC_TIMESTAMP_KEY, Date.now().toString());
+    await AsyncStorage.setItem(SYNC_ERROR_COUNT_KEY, '0');
+    await AsyncStorage.removeItem(LAST_SYNC_ERROR_KEY);
+  } else {
+    const currentErrorCount = await AsyncStorage.getItem(SYNC_ERROR_COUNT_KEY);
+    await AsyncStorage.setItem(
+      SYNC_ERROR_COUNT_KEY,
+      (parseInt(currentErrorCount || '0', 10) + 1).toString()
+    );
+    await AsyncStorage.setItem(LAST_SYNC_ERROR_KEY, `Failed to sync ${errorCount} items`);
+  }
+
+  return { success: successCount, errors: errorCount };
 }

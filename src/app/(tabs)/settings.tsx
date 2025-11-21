@@ -20,6 +20,11 @@ import {
   clearGrammarCache,
 } from '@/services/grammar/explanationService';
 import * as SecureStore from 'expo-secure-store';
+import { useSyncStatus } from '@/shared/hooks/useSyncStatus';
+import { clearPendingFlags } from '@/services/sync/wanikaniSync';
+import { showSuccessToast, showErrorToast } from '@/utils/errors';
+import { logger } from '@/utils/logger';
+import { formatRelativeTimestamp } from '@/shared/utils/formatting';
 
 type ConnectionState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -32,6 +37,8 @@ interface ConnectionStatus {
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const syncStatus = useSyncStatus();
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Input values
   const [wanikaniKey, setWanikaniKey] = useState('');
@@ -134,6 +141,24 @@ export default function SettingsScreen() {
   const handleConnect = () => {
     testWanikaniKey(wanikaniKey);
     saveAiKey(aiApiKey);
+  };
+
+  const handleForceSync = async (): Promise<void> => {
+    setIsSyncing(true);
+    try {
+      const { success, errors } = await clearPendingFlags();
+
+      if (errors === 0) {
+        showSuccessToast('Synced', `${success} items synced successfully`);
+      } else {
+        showErrorToast('Sync failed', `${errors} items failed to sync`);
+      }
+    } catch (error) {
+      logger.error('Settings', 'Force sync failed', error);
+      showErrorToast('Sync failed', 'Unable to sync items');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const renderStatus = (status: ConnectionStatus, service: string) => {
@@ -260,6 +285,46 @@ export default function SettingsScreen() {
             </YStack>
           </YStack>
         </LiquidCard>
+
+        {/* Data & Sync */}
+        <YStack gap={12}>
+          <Text
+            fontSize="$1"
+            letterSpacing={2}
+            color="$textSecondary"
+            textTransform="uppercase"
+          >
+            DATA & SYNC
+          </Text>
+
+          <LiquidCard padding={16}>
+            <YStack gap={12}>
+              <XStack justifyContent="space-between" alignItems="center">
+                <Text fontSize="$4" color="$textPrimary">
+                  Last synced
+                </Text>
+                <Text fontSize="$3" color="$textSecondary">
+                  {formatRelativeTimestamp(syncStatus.lastSyncTimestamp)}
+                </Text>
+              </XStack>
+
+              <LiquidButton
+                variant="primary"
+                fullWidth
+                onPress={handleForceSync}
+                disabled={isSyncing}
+              >
+                {isSyncing ? (
+                  <ActivityIndicator size="small" color={colors.textPrimary} />
+                ) : (
+                  <Text fontSize="$4" fontWeight="$6" color="$textPrimary">
+                    Force Sync Now
+                  </Text>
+                )}
+              </LiquidButton>
+            </YStack>
+          </LiquidCard>
+        </YStack>
 
         {/* Info */}
         <LiquidCard padding={20}>

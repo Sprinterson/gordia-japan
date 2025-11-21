@@ -2,7 +2,7 @@
  * FloatingDock - iOS 26 style floating tab bar
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { XStack, YStack } from 'tamagui';
@@ -15,6 +15,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, blur, radii } from '@/theme/colors';
 import { haptics } from '@/shared/utils/haptics';
+import { SyncBadge } from './SyncBadge';
+import { SyncStatusModal } from '@/shared/components/modals/SyncStatusModal';
 
 interface FloatingDockProps {
   state: any;
@@ -31,6 +33,7 @@ const tabs = [
 export const FloatingDock = ({ state, navigation }: FloatingDockProps): JSX.Element => {
   const insets = useSafeAreaInsets();
   const glowPosition = useSharedValue(0);
+  const [showSyncModal, setShowSyncModal] = useState(false);
 
   const currentIndex = state.index;
 
@@ -76,6 +79,7 @@ export const FloatingDock = ({ state, navigation }: FloatingDockProps): JSX.Elem
           {tabs.map((tab, index) => {
             const isActive = currentIndex === index;
             const Icon = tab.icon;
+            const isHomeTab = tab.name === 'home';
 
             return (
               <Pressable
@@ -90,11 +94,13 @@ export const FloatingDock = ({ state, navigation }: FloatingDockProps): JSX.Elem
                   size={24}
                   color={isActive ? colors.textPrimary : colors.textSecondary}
                 />
+                {isHomeTab && <SyncBadge onPress={() => setShowSyncModal(true)} />}
               </Pressable>
             );
           })}
         </XStack>
       </BlurView>
+      <SyncStatusModal visible={showSyncModal} onClose={() => setShowSyncModal(false)} />
     </YStack>
   );
 };

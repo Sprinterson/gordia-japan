@@ -50,6 +50,7 @@ import {
   GrammarPattern,
   GrammarExplanation,
 } from '@/data/grammarPatterns';
+import { segmentSentence } from '@/shared/utils/sentenceHighlight';
 import { getGrammarExplanation } from '@/services/grammar/explanationService';
 import { logger } from '@/utils/logger';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
@@ -664,78 +665,11 @@ function ReviewScreenContent() {
 
   const highlightedSentence = useMemo(() => {
     if (!currentQuestion?.contextSentence) return null;
-
-    const sentence = currentQuestion.contextSentence.ja;
-    const vocab = currentQuestion.character;
-    const grammarMatches = currentQuestion.grammarMatches || [];
-
-    const segments: Array<{
-      text: string;
-      type: 'normal' | 'vocab' | 'grammar';
-      grammar?: GrammarPattern;
-    }> = [];
-
-    const vocabIndex = sentence.indexOf(vocab);
-
-    const highlights: Array<{
-      start: number;
-      end: number;
-      type: 'vocab' | 'grammar';
-      grammar?: GrammarPattern;
-    }> = [];
-
-    if (vocabIndex !== -1) {
-      highlights.push({
-        start: vocabIndex,
-        end: vocabIndex + vocab.length,
-        type: 'vocab',
-      });
-    }
-
-    grammarMatches.forEach((gm) => {
-      // Skip if overlaps with vocab
-      if (
-        vocabIndex !== -1 &&
-        ((gm.index >= vocabIndex && gm.index < vocabIndex + vocab.length) ||
-          (vocabIndex >= gm.index && vocabIndex < gm.index + gm.match.length))
-      ) {
-        return;
-      }
-      highlights.push({
-        start: gm.index,
-        end: gm.index + gm.match.length,
-        type: 'grammar',
-        grammar: gm.pattern,
-      });
-    });
-
-    highlights.sort((a, b) => a.start - b.start);
-
-    let currentPos = 0;
-    highlights.forEach((h) => {
-      if (h.start > currentPos) {
-        segments.push({
-          text: sentence.slice(currentPos, h.start),
-          type: 'normal',
-        });
-      }
-      segments.push({
-        text: sentence.slice(h.start, h.end),
-        type: h.type,
-        grammar: h.grammar,
-      });
-      currentPos = h.end;
-    });
-
-    if (currentPos < sentence.length) {
-      segments.push({ text: sentence.slice(currentPos), type: 'normal' });
-    }
-
-    if (segments.length === 0) {
-      segments.push({ text: sentence, type: 'normal' });
-    }
-
-    return segments;
+    return segmentSentence(
+      currentQuestion.contextSentence.ja,
+      currentQuestion.character,
+      currentQuestion.grammarMatches || []
+    );
   }, [currentQuestion]);
 
   const renderHighlightedSentence = () => {
@@ -1047,7 +981,7 @@ function ReviewScreenContent() {
                     paddingVertical={8}
                     style={{
                       boxShadow:
-                        activeInput === 'meaning'
+                        meaningState === 'correct' || activeInput === 'meaning'
                           ? `0 2px 12px ${colors.inputBorderActive}`
                           : 'none',
                     }}
@@ -1060,11 +994,11 @@ function ReviewScreenContent() {
                       numberOfLines={2}
                       style={{
                         textShadowColor:
-                          activeInput === 'meaning'
+                          meaningState === 'correct' || activeInput === 'meaning'
                             ? colors.inputBorderActive
                             : 'transparent',
                         textShadowOffset: { width: 0, height: 0 },
-                        textShadowRadius: activeInput === 'meaning' ? 8 : 0,
+                        textShadowRadius: meaningState === 'correct' || activeInput === 'meaning' ? 8 : 0,
                       }}
                     >
                       {meaningInput || ' '}
@@ -1131,7 +1065,7 @@ function ReviewScreenContent() {
                       paddingVertical={8}
                       style={{
                         boxShadow:
-                          activeInput === 'reading'
+                          readingState === 'correct' || activeInput === 'reading'
                             ? `0 2px 12px ${colors.inputBorderActive}`
                             : 'none',
                       }}
@@ -1144,11 +1078,12 @@ function ReviewScreenContent() {
                         numberOfLines={2}
                         style={{
                           textShadowColor:
-                            activeInput === 'reading'
+                            readingState === 'correct' || activeInput === 'reading'
                               ? colors.inputBorderActive
                               : 'transparent',
                           textShadowOffset: { width: 0, height: 0 },
-                          textShadowRadius: activeInput === 'reading' ? 8 : 0,
+                          textShadowRadius:
+                            readingState === 'correct' || activeInput === 'reading' ? 8 : 0,
                         }}
                       >
                         {readingDisplay || ' '}
@@ -1441,6 +1376,69 @@ function ReviewScreenContent() {
                             </Text>
                           </YStack>
                         )}
+                      </YStack>
+                    )}
+
+                    {/* Context Sentence */}
+                    {highlightedSentence && (
+                      <YStack gap={8}>
+                        <Text
+                          fontSize='$1'
+                          letterSpacing={2}
+                          color='$textMuted'
+                          textTransform='uppercase'
+                        >
+                          EXAMPLE
+                        </Text>
+                        <YStack gap={8}>
+                          <Text fontSize='$4' lineHeight={24}>
+                            {highlightedSentence.map((seg, i) => {
+                              if (seg.type === 'vocab') {
+                                return (
+                                  <Text
+                                    key={i}
+                                    color={colors.inputDefault}
+                                    fontWeight='$6'
+                                    fontSize='$4'
+                                  >
+                                    {seg.text}
+                                  </Text>
+                                );
+                              } else if (seg.type === 'grammar' && seg.grammar) {
+                                return (
+                                  <Text
+                                    key={i}
+                                    color={colors.grammar}
+                                    fontWeight='$5'
+                                    fontSize='$4'
+                                    onPress={() => {
+                                      haptics.light();
+                                      setSelectedGrammar(seg.grammar!);
+                                    }}
+                                  >
+                                    {seg.text}
+                                  </Text>
+                                );
+                              }
+                              return (
+                                <Text
+                                  key={i}
+                                  color='$textPrimary'
+                                  fontSize='$4'
+                                >
+                                  {seg.text}
+                                </Text>
+                              );
+                            })}
+                          </Text>
+                          <Text
+                            fontSize='$3'
+                            color='$textSecondary'
+                            lineHeight={20}
+                          >
+                            {currentQuestion?.contextSentence?.en}
+                          </Text>
+                        </YStack>
                       </YStack>
                     )}
 
