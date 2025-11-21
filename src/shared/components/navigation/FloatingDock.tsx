@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, blur, radii } from '@/theme/colors';
+import { haptics } from '@/shared/utils/haptics';
 
 interface FloatingDockProps {
   state: any;
@@ -79,7 +80,10 @@ export const FloatingDock = ({ state, navigation }: FloatingDockProps): JSX.Elem
             return (
               <Pressable
                 key={tab.name}
-                onPress={() => navigation.navigate(tab.name)}
+                onPress={() => {
+                  haptics.medium();
+                  navigation.navigate(tab.name);
+                }}
                 style={styles.tabButton}
               >
                 <Icon

@@ -30,7 +30,7 @@ import Animated, {
   withSequence,
   Easing,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/shared/utils/haptics';
 import { ZenLiquidBackground } from '@/shared/components/ui/ZenLiquidBackground';
 import { LiquidCard, LiquidButton, Badge } from '@/shared/components/ui';
 import { colors, radii } from '@/theme/colors';
@@ -479,11 +479,7 @@ function ReviewScreenContent() {
       if (!meaningCorrect) {
         setMeaningState('wrong');
         setMeaningAttempts(meaningAttempts + 1);
-        try {
-          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        } catch (error) {
-          logger.error('review', 'Failed to trigger haptic feedback', error);
-        }
+        await haptics.heavy();
         triggerShakeAnimation();
         Keyboard.dismiss();
         setShowAnswerPanel(true);
@@ -491,11 +487,7 @@ function ReviewScreenContent() {
       }
 
       setMeaningState('correct');
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch (error) {
-        logger.error('review', 'Failed to trigger haptic feedback', error);
-      }
+      await haptics.medium();
 
       if (hasReading) {
         await new Promise((resolve) => setTimeout(resolve, 600));
@@ -517,11 +509,7 @@ function ReviewScreenContent() {
       if (!readingCorrect) {
         setReadingState('wrong');
         setReadingAttempts(readingAttempts + 1);
-        try {
-          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        } catch (error) {
-          logger.error('review', 'Failed to trigger haptic feedback', error);
-        }
+        await haptics.heavy();
         triggerShakeAnimation();
         Keyboard.dismiss();
         setShowAnswerPanel(true);
@@ -529,20 +517,12 @@ function ReviewScreenContent() {
       }
 
       setReadingState('correct');
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch (error) {
-        logger.error('review', 'Failed to trigger haptic feedback', error);
-      }
+      await haptics.medium();
       Keyboard.dismiss();
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
 
-    try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch (error) {
-      logger.error('review', 'Failed to trigger haptic feedback', error);
-    }
+    await haptics.medium();
 
     try {
       await submitCompleteReview(
@@ -794,6 +774,7 @@ function ReviewScreenContent() {
                 fontWeight='$5'
                 fontSize={isTablet ? 32 : 24}
                 onPress={() => {
+                  haptics.light();
                   Keyboard.dismiss();
                   setSelectedGrammar(seg.grammar!);
                 }}

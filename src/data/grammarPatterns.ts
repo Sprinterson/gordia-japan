@@ -5,6 +5,8 @@
  * Detailed explanations are fetched from AI API.
  */
 
+import { logger } from '@/utils/logger';
+
 export interface GrammarPattern {
   id: string;
   pattern: string;      // Regex pattern to match
@@ -31,12 +33,9 @@ export const grammarPatterns: GrammarPattern[] = [
   { id: 'n5-te-iru', pattern: 'ている|ています', name: 'ている', level: 'N5' },
   { id: 'n5-te-form', pattern: '[っんいきしちりみびぴ]て|[えけせてねへめれげぜでべぺ]て', name: 'て form', level: 'N5' },
   { id: 'n5-tai', pattern: 'たい|たいです', name: 'たい', level: 'N5' },
-  { id: 'n5-nai', pattern: 'ない|ません', name: 'ない/ません', level: 'N5' },
   { id: 'n5-past', pattern: 'た$|ました', name: 'た/ました', level: 'N5' },
   { id: 'n5-ga-aru', pattern: 'がある|があります', name: 'がある', level: 'N5' },
   { id: 'n5-ga-iru', pattern: 'がいる|がいます', name: 'がいる', level: 'N5' },
-  { id: 'n5-kara', pattern: 'から', name: 'から', level: 'N5' },
-  { id: 'n5-made', pattern: 'まで', name: 'まで', level: 'N5' },
   { id: 'n5-to', pattern: 'と[言思]', name: 'と (quotation)', level: 'N5' },
   { id: 'n5-no', pattern: 'のです|んです', name: 'のです', level: 'N5' },
   { id: 'n5-yo', pattern: 'よ$', name: 'よ', level: 'N5' },
@@ -61,11 +60,8 @@ export const grammarPatterns: GrammarPattern[] = [
   { id: 'n4-noni', pattern: 'のに', name: 'のに', level: 'N4' },
 
   // ===== N3 Grammar =====
-  { id: 'n3-te-mo', pattern: 'ても', name: 'ても', level: 'N3' },
   { id: 'n3-toki', pattern: 'とき|時', name: 'とき', level: 'N3' },
   { id: 'n3-ba-yokatta', pattern: 'ばよかった', name: 'ばよかった', level: 'N3' },
-  { id: 'n3-hazu', pattern: 'はず', name: 'はず', level: 'N3' },
-  { id: 'n3-wake', pattern: 'わけ', name: 'わけ', level: 'N3' },
   { id: 'n3-koto-ga-dekiru', pattern: 'ことができる', name: 'ことができる', level: 'N3' },
   { id: 'n3-koto-ni-suru', pattern: 'ことにする', name: 'ことにする', level: 'N3' },
   { id: 'n3-koto-ni-naru', pattern: 'ことになる', name: 'ことになる', level: 'N3' },
@@ -77,8 +73,6 @@ export const grammarPatterns: GrammarPattern[] = [
   { id: 'n3-ni-totte', pattern: 'にとって', name: 'にとって', level: 'N3' },
   { id: 'n3-to-iu', pattern: 'という', name: 'という', level: 'N3' },
   { id: 'n3-bakari', pattern: 'ばかり', name: 'ばかり', level: 'N3' },
-  { id: 'n3-dake', pattern: 'だけ', name: 'だけ', level: 'N3' },
-  { id: 'n3-shika', pattern: 'しか', name: 'しか', level: 'N3' },
 ];
 
 /**
@@ -119,7 +113,7 @@ export function findGrammarInSentence(
         });
       }
     } catch (error) {
-      console.error(`Invalid regex pattern for grammar ${pattern.id}: ${pattern.pattern}`, error);
+      logger.error('grammarPatterns', `Invalid regex pattern for grammar ${pattern.id}: ${pattern.pattern}`, error);
       continue;
     }
   }
@@ -127,10 +121,33 @@ export function findGrammarInSentence(
   // Sort by position in sentence
   matches.sort((a, b) => a.index - b.index);
 
-  // Remove duplicates (same position)
-  const uniqueMatches = matches.filter((match, index, self) =>
-    index === self.findIndex(m => m.index === match.index)
-  );
+  // Remove overlaps: keep longer match, or first match if same length
+  const uniqueMatches = matches.reduce((acc, current) => {
+    const hasOverlap = acc.some((existing) => {
+      const overlaps =
+        (current.index >= existing.index &&
+          current.index < existing.index + existing.match.length) ||
+        (existing.index >= current.index &&
+          existing.index < current.index + current.match.length);
+
+      if (!overlaps) return false;
+
+      // If overlap, keep longer match
+      if (current.match.length > existing.match.length) {
+        const idx = acc.indexOf(existing);
+        acc.splice(idx, 1);
+        return false;
+      }
+
+      return true;
+    });
+
+    if (!hasOverlap) {
+      acc.push(current);
+    }
+
+    return acc;
+  }, [] as Array<{ pattern: GrammarPattern; match: string; index: number }>);
 
   return uniqueMatches;
 }

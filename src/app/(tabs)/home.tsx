@@ -20,6 +20,7 @@ import { Q } from '@nozbe/watermelondb';
 import { colors } from '@/theme/colors';
 import { Settings } from '@tamagui/lucide-icons';
 import { handleError, showSuccessToast } from '@/utils/errors';
+import { haptics } from '@/shared/utils/haptics';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -134,6 +135,7 @@ export default function HomeScreen() {
 
   // Pull-to-refresh handler
   const handleRefresh = useCallback(() => {
+    haptics.medium();
     performSync(true);
   }, [performSync]);
 

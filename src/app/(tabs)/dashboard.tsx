@@ -19,6 +19,7 @@ import { getApiKey } from '@/services/auth/storage';
 import { colors } from '@/theme/colors';
 import { handleError, showSuccessToast } from '@/utils/errors';
 import { SRS_STAGE_NAMES } from '@/constants/srs';
+import { haptics } from '@/shared/utils/haptics';
 
 interface SRSDistribution {
   apprentice: number;
@@ -121,6 +122,7 @@ export default function DashboardScreen() {
   );
 
   const handleRefresh = useCallback(() => {
+    haptics.medium();
     fetchStats(true);
   }, [fetchStats]);
 
