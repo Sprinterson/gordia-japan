@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background: Tokiwa Green -->
+  <rect width="1024" height="1024" fill="#007B43"/>
+  
+  <!-- Kanji 虎 (tora = tigre) -->
+  <text 
+    x="512" 
+    y="640" 
+    font-family="Noto Sans JP, Hiragino Sans, sans-serif" 
+    font-size="600" 
+    font-weight="700"
+    fill="#FFFFFF" 
+    text-anchor="middle"
+    dominant-baseline="middle"
+  >虎</text>
+</svg>
+

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Q } from '@nozbe/watermelondb';
 import { ReviewItem } from '@/database/models';
 import { useDatabase } from '@/database';
+import { logger } from '@/utils/logger';
 
 /**
  * Hook to observe review items from WatermelonDB
@@ -18,9 +19,19 @@ export const useReviewItems = () => {
       .get<ReviewItem>('review_items')
       .query(Q.where('is_unlocked', true))
       .observe()
-      .subscribe((reviewItems) => {
-        setItems(reviewItems);
-        setIsLoading(false);
+      .subscribe({
+        next: (reviewItems) => {
+          setItems(reviewItems);
+          setIsLoading(false);
+        },
+        error: (error) => {
+          logger.error(
+            'useReviewItems',
+            'Failed to observe review items',
+            error
+          );
+          setIsLoading(false);
+        },
       });
 
     return () => subscription.unsubscribe();
@@ -39,4 +50,3 @@ export const useReviewItems = () => {
     isLoading,
   };
 };
-

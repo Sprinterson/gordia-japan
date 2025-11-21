@@ -1,11 +1,11 @@
 /**
- * LiquidBackground - Background gradient for Liquid Sumi design system
+ * LiquidBackground - Simple zen background
+ *
+ * Minimal solid dark background.
  */
 
 import React, { ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { backgroundGradient } from '@/theme/colors';
+import { StyleSheet, View } from 'react-native';
 
 interface LiquidBackgroundProps {
   children: ReactNode;
@@ -13,20 +13,16 @@ interface LiquidBackgroundProps {
 
 export const LiquidBackground = ({ children }: LiquidBackgroundProps): JSX.Element => {
   return (
-    <LinearGradient
-      colors={backgroundGradient.colors}
-      start={backgroundGradient.start}
-      end={backgroundGradient.end}
-      style={styles.gradient}
-    >
+    <View style={styles.container}>
       {children}
-    </LinearGradient>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  gradient: {
+  container: {
     flex: 1,
+    backgroundColor: '#0A0A0B',
   },
 });
 

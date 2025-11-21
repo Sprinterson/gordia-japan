@@ -8,7 +8,6 @@ import * as SecureStore from 'expo-secure-store';
 
 const KEYS = {
   wanikani: 'gordia_wanikani_api_key',
-  bunpro: 'gordia_bunpro_api_key',
 } as const;
 
 type ServiceType = keyof typeof KEYS;
@@ -37,15 +36,11 @@ export async function deleteApiKey(service: ServiceType): Promise<void> {
 /**
  * Check if any API keys are stored
  */
-export async function hasApiKeys(): Promise<{ wanikani: boolean; bunpro: boolean }> {
-  const [wanikani, bunpro] = await Promise.all([
-    getApiKey('wanikani'),
-    getApiKey('bunpro'),
-  ]);
+export async function hasApiKeys(): Promise<{ wanikani: boolean }> {
+  const wanikani = await getApiKey('wanikani');
 
   return {
     wanikani: wanikani !== null && wanikani.length > 0,
-    bunpro: bunpro !== null && bunpro.length > 0,
   };
 }
 
@@ -53,8 +48,5 @@ export async function hasApiKeys(): Promise<{ wanikani: boolean; bunpro: boolean
  * Clear all stored API keys
  */
 export async function clearAllApiKeys(): Promise<void> {
-  await Promise.all([
-    deleteApiKey('wanikani'),
-    deleteApiKey('bunpro'),
-  ]);
+  await deleteApiKey('wanikani');
 }

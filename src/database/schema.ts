@@ -5,14 +5,14 @@ export const schema = appSchema({
   tables: [
     // ============================================
     // UNIFIED REVIEW ITEMS TABLE
-    // Core table that holds both WaniKani and Bunpro items
+    // Core table for WaniKani items
     // ============================================
     tableSchema({
       name: 'review_items',
       columns: [
         // Identifiers
-        { name: 'external_id', type: 'string', isIndexed: true }, // WaniKani subject_id or Bunpro grammar_point_id
-        { name: 'source', type: 'string', isIndexed: true }, // 'wanikani' | 'bunpro'
+        { name: 'external_id', type: 'string', isIndexed: true }, // WaniKani subject_id
+        { name: 'source', type: 'string', isIndexed: true }, // 'wanikani'
         { name: 'subject_type', type: 'string', isIndexed: true }, // 'radical' | 'kanji' | 'vocabulary' | 'grammar'
 
         // SRS Data (Unified)
@@ -33,7 +33,7 @@ export const schema = appSchema({
         { name: 'characters', type: 'string', isOptional: true }, // 漢字 or grammar title
         { name: 'primary_meaning', type: 'string' },
         { name: 'primary_reading', type: 'string', isOptional: true },
-        { name: 'level', type: 'number', isIndexed: true }, // WaniKani level or Bunpro JLPT level
+        { name: 'level', type: 'number', isIndexed: true }, // WaniKani level
 
         // Full Data Payload (JSON stringified)
         { name: 'data_payload', type: 'string' }, // Complete item data from API
@@ -59,7 +59,7 @@ export const schema = appSchema({
       columns: [
         { name: 'started_at', type: 'number' },
         { name: 'completed_at', type: 'number', isOptional: true },
-        { name: 'source', type: 'string' }, // 'wanikani' | 'bunpro' | 'mixed'
+        { name: 'source', type: 'string' }, // 'wanikani' | 'mixed'
         { name: 'total_items', type: 'number' },
         { name: 'correct_count', type: 'number' },
         { name: 'incorrect_count', type: 'number' },
@@ -120,7 +120,7 @@ export const schema = appSchema({
       name: 'sync_queue',
       columns: [
         { name: 'operation_type', type: 'string' }, // 'review_submit' | 'lesson_complete'
-        { name: 'target_source', type: 'string' }, // 'wanikani' | 'bunpro'
+        { name: 'target_source', type: 'string' }, // 'wanikani'
         { name: 'payload', type: 'string' }, // JSON stringified
         { name: 'attempts', type: 'number' },
         { name: 'last_attempt_at', type: 'number', isOptional: true },

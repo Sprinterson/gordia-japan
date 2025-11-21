@@ -12,6 +12,8 @@ import {
 
 import config from '../../tamagui.config'
 import { DatabaseProvider } from '../database'
+import { ErrorBoundary } from '../shared/components/ErrorBoundary'
+import Toast from 'react-native-toast-message'
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync()
@@ -40,18 +42,21 @@ export default function RootLayout() {
   }
 
   return (
-    <DatabaseProvider>
-      <QueryClientProvider client={queryClient}>
-        <TamaguiProvider config={config} defaultTheme={colorScheme || 'light'}>
-          <Theme name={colorScheme === 'dark' ? 'dark' : 'light'}>
-            <Stack>
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen name="study" options={{ headerShown: false }} />
-            </Stack>
-          </Theme>
-        </TamaguiProvider>
-      </QueryClientProvider>
-    </DatabaseProvider>
+    <ErrorBoundary>
+      <DatabaseProvider>
+        <QueryClientProvider client={queryClient}>
+          <TamaguiProvider config={config} defaultTheme={colorScheme || 'light'}>
+            <Theme name={colorScheme === 'dark' ? 'dark' : 'light'}>
+              <Stack>
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                <Stack.Screen name="study" options={{ headerShown: false }} />
+              </Stack>
+              <Toast />
+            </Theme>
+          </TamaguiProvider>
+        </QueryClientProvider>
+      </DatabaseProvider>
+    </ErrorBoundary>
   )
 }

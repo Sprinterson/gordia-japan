@@ -3,16 +3,25 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { ScrollView, TextInput, ActivityIndicator } from 'react-native';
+import {
+  ScrollView,
+  TextInput,
+  ActivityIndicator,
+  Pressable,
+} from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, AlertCircle } from '@tamagui/lucide-icons';
-import { LiquidBackground } from '@/shared/components/ui/LiquidBackground';
+import { ZenLiquidBackground } from '@/shared/components/ui/ZenLiquidBackground';
 import { LiquidCard } from '@/shared/components/ui';
 import { colors } from '@/theme/colors';
 import * as storage from '@/services/auth/storage';
 import * as wanikani from '@/services/api/wanikani';
-import * as bunpro from '@/services/api/bunpro';
+import {
+  saveAIApiKey,
+  clearGrammarCache,
+} from '@/services/grammar/explanationService';
+import * as SecureStore from 'expo-secure-store';
 
 type ConnectionState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -28,18 +37,20 @@ export default function SettingsScreen() {
 
   // Input values
   const [wanikaniKey, setWanikaniKey] = useState('');
-  const [bunproKey, setBunproKey] = useState('');
+  const [aiApiKey, setAiApiKey] = useState('');
 
   // Connection states
-  const [wanikaniStatus, setWanikaniStatus] = useState<ConnectionStatus>({ state: 'idle' });
-  const [bunproStatus, setBunproStatus] = useState<ConnectionStatus>({ state: 'idle' });
+  const [wanikaniStatus, setWanikaniStatus] = useState<ConnectionStatus>({
+    state: 'idle',
+  });
+  const [aiStatus, setAiStatus] = useState<ConnectionStatus>({ state: 'idle' });
 
   // Load existing keys on mount
   useEffect(() => {
     const loadKeys = async () => {
-      const [wkKey, bpKey] = await Promise.all([
+      const [wkKey, aiKey] = await Promise.all([
         storage.getApiKey('wanikani'),
-        storage.getApiKey('bunpro'),
+        SecureStore.getItemAsync('gordia_ai_api_key'),
       ]);
 
       if (wkKey) {
@@ -48,10 +59,9 @@ export default function SettingsScreen() {
         testWanikaniKey(wkKey);
       }
 
-      if (bpKey) {
-        setBunproKey(bpKey);
-        // Validate existing key
-        testBunproKey(bpKey);
+      if (aiKey) {
+        setAiApiKey(aiKey);
+        setAiStatus({ state: 'success', message: 'Key saved' });
       }
     };
 
@@ -85,63 +95,84 @@ export default function SettingsScreen() {
     }
   };
 
-  const testBunproKey = async (key: string) => {
+  const saveAiKey = async (key: string) => {
     if (!key.trim()) {
-      setBunproStatus({ state: 'idle' });
+      setAiStatus({ state: 'idle' });
       return;
     }
 
-    setBunproStatus({ state: 'loading' });
+    setAiStatus({ state: 'loading' });
 
     try {
-      const user = await bunpro.fetchUser(key.trim());
-      await storage.saveApiKey('bunpro', key.trim());
-      setBunproStatus({
-        state: 'success',
-        username: user.username,
-        level: `${user.grammarPointCount} grammar`,
+      // Test the key with a simple API call
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key.trim(),
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: 'claude-3-haiku-20240307',
+          max_tokens: 10,
+          messages: [{ role: 'user', content: 'Hi' }],
+        }),
       });
-    } catch (error) {
-      if (error instanceof bunpro.InvalidApiKeyError) {
-        setBunproStatus({ state: 'error', message: 'Invalid API key' });
-      } else if (error instanceof bunpro.NetworkError) {
-        setBunproStatus({ state: 'error', message: 'Network error' });
-      } else {
-        setBunproStatus({ state: 'error', message: 'Connection failed' });
+
+      if (!response.ok) {
+        throw new Error('Invalid key');
       }
+
+      // Save the key
+      await saveAIApiKey(key.trim());
+      // Clear cache to use new key for fresh explanations
+      await clearGrammarCache();
+      setAiStatus({ state: 'success', message: 'Key validated' });
+    } catch {
+      setAiStatus({ state: 'error', message: 'Invalid API key' });
     }
   };
 
   const handleConnect = () => {
     testWanikaniKey(wanikaniKey);
-    testBunproKey(bunproKey);
+    saveAiKey(aiApiKey);
   };
 
   const renderStatus = (status: ConnectionStatus, service: string) => {
     switch (status.state) {
       case 'loading':
         return (
-          <XStack alignItems="center" gap={8}>
-            <ActivityIndicator size="small" color={colors.accent} />
-            <Text fontSize="$3" color="$textSecondary">
+          <XStack alignItems='center' gap={8}>
+            <ActivityIndicator size='small' color={colors.accent} />
+            <Text fontSize='$3' color='$textSecondary'>
               Connecting...
             </Text>
           </XStack>
         );
       case 'success':
+        if (service === 'AI') {
+          return (
+            <XStack alignItems='center' gap={8}>
+              <Check size={16} color={colors.success} />
+              <Text fontSize='$3' color={colors.success}>
+                {status.message || 'Connected'}
+              </Text>
+            </XStack>
+          );
+        }
         return (
-          <XStack alignItems="center" gap={8}>
+          <XStack alignItems='center' gap={8}>
             <Check size={16} color={colors.success} />
-            <Text fontSize="$3" color={colors.success}>
+            <Text fontSize='$3' color={colors.success}>
               {status.username} (Level {status.level})
             </Text>
           </XStack>
         );
       case 'error':
         return (
-          <XStack alignItems="center" gap={8}>
+          <XStack alignItems='center' gap={8}>
             <AlertCircle size={16} color={colors.error} />
-            <Text fontSize="$3" color={colors.error}>
+            <Text fontSize='$3' color={colors.error}>
               {status.message}
             </Text>
           </XStack>
@@ -152,7 +183,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <LiquidBackground>
+    <ZenLiquidBackground accentColor={colors.home}>
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 24,
@@ -164,10 +195,10 @@ export default function SettingsScreen() {
       >
         {/* Header */}
         <Text
-          fontSize="$1"
+          fontSize='$1'
           letterSpacing={2}
-          color="$textSecondary"
-          textTransform="uppercase"
+          color='$textSecondary'
+          textTransform='uppercase'
         >
           SETTINGS
         </Text>
@@ -176,26 +207,26 @@ export default function SettingsScreen() {
         <LiquidCard padding={20}>
           <YStack gap={20}>
             <Text
-              fontSize="$1"
+              fontSize='$1'
               letterSpacing={2}
-              color="$textSecondary"
-              textTransform="uppercase"
+              color='$textSecondary'
+              textTransform='uppercase'
             >
               API CONNECTIONS
             </Text>
 
             {/* WaniKani */}
             <YStack gap={8}>
-              <Text fontSize="$4" color="$textPrimary" fontWeight="$5">
+              <Text fontSize='$4' color='$textPrimary' fontWeight='$5'>
                 WaniKani
               </Text>
               <TextInput
                 value={wanikaniKey}
                 onChangeText={setWanikaniKey}
-                placeholder="Enter your API key"
+                placeholder='Enter your API key'
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry
-                autoCapitalize="none"
+                autoCapitalize='none'
                 autoCorrect={false}
                 style={{
                   backgroundColor: colors.surface,
@@ -210,18 +241,21 @@ export default function SettingsScreen() {
               {renderStatus(wanikaniStatus, 'WaniKani')}
             </YStack>
 
-            {/* Bunpro */}
+            {/* AI Grammar (Claude) */}
             <YStack gap={8}>
-              <Text fontSize="$4" color="$textPrimary" fontWeight="$5">
-                Bunpro
+              <Text fontSize='$4' color='$textPrimary' fontWeight='$5'>
+                AI Grammar
+              </Text>
+              <Text fontSize='$2' color='$textSecondary'>
+                Claude API key for grammar explanations
               </Text>
               <TextInput
-                value={bunproKey}
-                onChangeText={setBunproKey}
-                placeholder="Enter your API key"
+                value={aiApiKey}
+                onChangeText={setAiApiKey}
+                placeholder='Enter Claude API key'
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry
-                autoCapitalize="none"
+                autoCapitalize='none'
                 autoCorrect={false}
                 style={{
                   backgroundColor: colors.surface,
@@ -233,23 +267,28 @@ export default function SettingsScreen() {
                   borderColor: colors.border,
                 }}
               />
-              {renderStatus(bunproStatus, 'Bunpro')}
+              {renderStatus(aiStatus, 'AI')}
             </YStack>
 
             {/* Connect Button */}
-            <YStack
-              backgroundColor={colors.accent}
-              paddingVertical={14}
-              paddingHorizontal={24}
-              borderRadius={12}
-              alignItems="center"
-              pressStyle={{ opacity: 0.8 }}
+            <Pressable
               onPress={handleConnect}
+              style={{
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 40,
+                paddingVertical: 16,
+                borderRadius: 100,
+                alignItems: 'center',
+                marginTop: 8,
+                maxWidth: 400,
+                alignSelf: 'center',
+                width: '100%',
+              }}
             >
-              <Text color="#FFFFFF" fontWeight="$5" fontSize="$4">
+              <Text fontSize={16} fontWeight='600' color='#000000'>
                 Connect
               </Text>
-            </YStack>
+            </Pressable>
           </YStack>
         </LiquidCard>
 
@@ -257,22 +296,20 @@ export default function SettingsScreen() {
         <LiquidCard padding={20}>
           <YStack gap={12}>
             <Text
-              fontSize="$1"
+              fontSize='$1'
               letterSpacing={2}
-              color="$textSecondary"
-              textTransform="uppercase"
+              color='$textSecondary'
+              textTransform='uppercase'
             >
               HOW TO GET YOUR API KEYS
             </Text>
-            <Text fontSize="$3" color="$textSecondary" lineHeight={20}>
-              WaniKani: Go to wanikani.com → Settings → API Tokens → Generate a new token with all permissions.
-            </Text>
-            <Text fontSize="$3" color="$textSecondary" lineHeight={20}>
-              Bunpro: Go to bunpro.jp → Settings → API → Copy your API key.
+            <Text fontSize='$3' color='$textSecondary' lineHeight={20}>
+              WaniKani: Go to wanikani.com → Settings → API Tokens → Generate a
+              new token with all permissions.
             </Text>
           </YStack>
         </LiquidCard>
       </ScrollView>
-    </LiquidBackground>
+    </ZenLiquidBackground>
   );
 }

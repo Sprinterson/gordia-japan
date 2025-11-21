@@ -81,8 +81,8 @@ export async function seedDatabase(database: Database): Promise<void> {
         record.totalReviews = item.srsStage * 2;
         record.streak = item.srsStage;
         // Use _raw to bypass @readonly protection for timestamps
-        record._raw.created_at = now - oneDayMs * 20;
-        record._raw.updated_at = now - oneDayMs * item.srsStage;
+        (record._raw as any).created_at = now - oneDayMs * 20;
+        (record._raw as any).updated_at = now - oneDayMs * item.srsStage;
       });
     }
 
@@ -163,83 +163,11 @@ export async function seedDatabase(database: Database): Promise<void> {
         record.totalReviews = item.srsStage * 2;
         record.streak = item.srsStage;
         // Use _raw to bypass @readonly protection for timestamps
-        record._raw.created_at = now - oneDayMs * 20;
-        record._raw.updated_at = now - oneDayMs * item.srsStage;
+        (record._raw as any).created_at = now - oneDayMs * 20;
+        (record._raw as any).updated_at = now - oneDayMs * item.srsStage;
       });
     }
 
-    // ============================================
-    // GRAMMAR ITEMS (2 items, source: bunpro)
-    // ============================================
-    const grammarItems = [
-      {
-        externalId: 'bp_grammar_1',
-        characters: 'は (topic marker)',
-        primaryMeaning: 'topic particle',
-        srsStage: 1,
-        level: 5, // N5
-        dataPayload: {
-          title: 'は (topic marker)',
-          meaning: 'Indicates the topic of the sentence',
-          structure: 'Noun + は',
-          level: 'N5',
-          lesson_id: 1,
-          example_sentences: [
-            {
-              japanese: '私は学生です。これは本です。あれは猫です。今日は良い天気です。',
-              english: 'I am a student. This is a book. That is a cat. Today is good weather.',
-            },
-          ],
-        },
-      },
-      {
-        externalId: 'bp_grammar_2',
-        characters: 'を (object marker)',
-        primaryMeaning: 'object particle',
-        srsStage: 2,
-        level: 5, // N5
-        dataPayload: {
-          title: 'を (object marker)',
-          meaning: 'Marks the direct object of a verb',
-          structure: 'Noun + を + Verb',
-          level: 'N5',
-          lesson_id: 2,
-          example_sentences: [
-            {
-              japanese: '私は本を読みます。彼はコーヒーを飲みます。彼女は音楽を聞きます。',
-              english: 'I read a book. He drinks coffee. She listens to music.',
-            },
-          ],
-        },
-      },
-    ];
-
-    for (const item of grammarItems) {
-      await database.get<ReviewItem>('review_items').create((record) => {
-        record.externalId = item.externalId;
-        record.source = 'bunpro';
-        record.subjectType = 'grammar';
-        record.characters = item.characters;
-        record.primaryMeaning = item.primaryMeaning;
-        record.srsStage = item.srsStage;
-        record.level = item.level;
-        record.dataPayloadString = JSON.stringify(item.dataPayload);
-        record.nextReviewAt = now - oneDayMs * item.srsStage;
-        record.availableAt = now - oneDayMs * 10;
-        record.isUnlocked = true;
-        record.isBurned = false;
-        record.needsSync = false;
-        record.meaningCorrect = item.srsStage > 0 ? item.srsStage * 2 : 0;
-        record.meaningIncorrect = 0;
-        record.readingCorrect = 0;
-        record.readingIncorrect = 0;
-        record.totalReviews = item.srsStage * 2;
-        record.streak = item.srsStage;
-        // Use _raw to bypass @readonly protection for timestamps
-        record._raw.created_at = now - oneDayMs * 20;
-        record._raw.updated_at = now - oneDayMs * item.srsStage;
-      });
-    }
   });
 }
 

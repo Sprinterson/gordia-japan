@@ -5,7 +5,7 @@ import { field, date, readonly, text, json, children, relation } from '@nozbe/wa
 // TYPE DEFINITIONS
 // ============================================
 
-export type Source = 'wanikani' | 'bunpro';
+export type Source = 'wanikani';
 export type SubjectType = 'radical' | 'kanji' | 'vocabulary' | 'grammar';
 export type QuestionType = 'meaning' | 'reading';
 
@@ -22,25 +22,7 @@ export interface WaniKaniPayload {
   context_sentences?: Array<{ en: string; ja: string }>;
 }
 
-// Bunpro Payload Structure
-export interface BunproPayload {
-  title: string;
-  meaning: string;
-  structure: string;
-  level: string; // N5, N4, N3, N2, N1
-  lesson_id: number;
-  nuance?: string;
-  caution?: string;
-  example_sentences: Array<{
-    japanese: string;
-    english: string;
-    audio_url?: string;
-  }>;
-  related_grammar?: Array<{ id: number; title: string }>;
-  alternate_grammar?: Array<{ id: number; title: string }>;
-}
-
-export type DataPayload = WaniKaniPayload | BunproPayload;
+export type DataPayload = WaniKaniPayload;
 
 // ============================================
 // MODELS

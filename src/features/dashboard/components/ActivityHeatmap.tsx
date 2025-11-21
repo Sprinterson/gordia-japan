@@ -1,5 +1,5 @@
 /**
- * ActivityHeatmap - GitHub/Bunpro style activity grid
+ * ActivityHeatmap - GitHub style activity grid
  */
 
 import React from 'react';

@@ -49,3 +49,4 @@ async function generateAssets() {
 
 generateAssets().catch(console.error);
 
+

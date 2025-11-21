@@ -32,25 +32,47 @@ export const colors = {
   textMuted: 'rgba(255, 255, 255, 0.4)',
 
   // Accents
-  accent: '#5E6AD2',        // Indigo Linear
+  accent: '#5E6AD2', // Indigo Linear
   accentHover: '#6E7AD8',
 
   // Semantic
-  success: '#10B981',       // Emerald
-  warning: '#F59E0B',       // Amber
-  error: '#FF4136',         // Rouge vermillon torii
+  success: '#10B981', // Emerald
+  warning: '#F59E0B', // Amber
+  error: '#FF4136', // Rouge vermillon torii
+  grammar: '#FF8C42', // Orange grammar highlight
 
   // Input states
-  inputDefault: '#87CEEB',  // Sky blue (saisie)
-  inputCorrect: '#10B981',  // Green
-  inputError: '#FF4136',    // Rouge torii
+  inputDefault: '#87CEEB', // Sky blue (saisie)
+  inputCorrect: '#10B981', // Green
+  inputError: '#FF4136', // Rouge torii
+  inputInactive: 'rgba(255, 255, 255, 0.4)',
+  inputBorderActive: 'rgba(135, 206, 235, 0.6)',
+
+  // WaniKani subject type colors
+  radical: '#87CEEB', // Sky blue
+  kanji: '#FF4136', // Rouge vermillon torii
+  vocabulary: '#9333EA', // Violet néon
+
+  // Home accent
+  home: '#007B43', // Tokiwa-iro (vert pin japonais)
+
+  // SRS Stage Colors (pastel variants for dashboard)
+  srsApprentice: '#818CF8', // Indigo pastel
+  srsGuru: '#A78BFA', // Violet pastel
+  srsMaster: '#93C5FD', // Sky blue pastel
+  srsEnlightened: '#FDE047', // Yellow pastel
+  srsBurned: '#FCA5A1', // Rouge pastel
 
   // Mode indicators
-  modeReview: 'rgba(255, 255, 255, 0.02)',   // Très subtil, neutre
-  modeLearn: 'rgba(94, 106, 210, 0.03)',     // Légère teinte indigo
+  modeReview: 'rgba(255, 255, 255, 0.02)', // Très subtil, neutre
+  modeLearn: 'rgba(94, 106, 210, 0.03)', // Légère teinte indigo
 
   // Sheen effect (for LiquidCard)
   sheen: 'rgba(255, 255, 255, 0.03)',
+
+  // Panel overlays
+  panelOverlay: 'rgba(0, 0, 0, 0.9)',
+  panelOverlayDark: 'rgba(0, 0, 0, 0.95)',
 } as const;
 
 // Blur intensities

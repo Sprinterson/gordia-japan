@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C /Users/charles/Documents/code/gordia-japan log --oneline -20)",
+      "Bash(tree:*)",
+      "Bash(mkdir:*)",
+      "Bash(git -C /Users/charles/Documents/code/gordia-japan show aac58aa:CHANGELOG.md)",
+      "Bash(npm test:*)",
+      "Bash(npx tsc:*)",
+      "Bash(mv:*)",
+      "WebSearch",
+      "Bash(git -C /Users/charles/Documents/code/gordia-japan diff HEAD)",
+      "Bash(git -C /Users/charles/Documents/code/gordia-japan log --oneline -5)",
+      "Bash(git -C /Users/charles/Documents/code/gordia-japan show HEAD:src/app/study/review.tsx)",
+      "Bash(cat:*)",
+      "Bash(pod install)",
+      "Bash(npx expo run:ios:*)",
+      "Bash(git -C /Users/charles/Documents/code/gordia-japan diff --stat)",
+      "Bash(killall:*)",
+      "Bash(npx expo prebuild:*)",
+      "Bash(xcrun simctl:*)",
+      "Bash(open:*)",
+      "Bash(echo:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(node:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
