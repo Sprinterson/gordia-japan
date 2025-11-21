@@ -65,13 +65,17 @@ interface ZenLiquidBackgroundProps {
 
 function hexToRgb(hex: string): [number, number, number] {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result
-    ? [
-        parseInt(result[1], 16) / 255,
-        parseInt(result[2], 16) / 255,
-        parseInt(result[3], 16) / 255,
-      ]
-    : [0.08, 0.12, 0.18];
+  if (!result) {
+    return [0.08, 0.12, 0.18];
+  }
+  
+  // Parse RGB (0-255) et assombrir de 10% pour le fond animé
+  const r = Math.round(parseInt(result[1], 16) * 0.9);
+  const g = Math.round(parseInt(result[2], 16) * 0.9);
+  const b = Math.round(parseInt(result[3], 16) * 0.9);
+  
+  // Normaliser (0-1) pour shader
+  return [r / 255, g / 255, b / 255];
 }
 
 export const ZenLiquidBackground = ({

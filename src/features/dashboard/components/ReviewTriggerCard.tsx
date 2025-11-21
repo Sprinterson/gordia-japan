@@ -3,7 +3,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import Animated, {
   useAnimatedStyle,
@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
-import { LiquidCard } from '@/shared/components/ui';
+import { LiquidCard, LiquidButton } from '@/shared/components/ui';
 import { colors } from '@/theme/colors';
 
 interface ReviewTriggerCardProps {
@@ -52,7 +52,6 @@ export const ReviewTriggerCard = ({ count, onStart, isSyncing = false }: ReviewT
 
   const handlePressOut = () => {
     buttonScale.value = withTiming(1, { duration: 200 });
-    onStart();
   };
 
   return (
@@ -87,31 +86,20 @@ export const ReviewTriggerCard = ({ count, onStart, isSyncing = false }: ReviewT
         </YStack>
 
         {/* Start button with glow */}
-        <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut}>
-          <Animated.View style={[styles.button, glowStyle, buttonStyle]}>
-            <Text style={styles.buttonText}>Start</Text>
-          </Animated.View>
-        </Pressable>
+        <Animated.View style={glowStyle}>
+          <LiquidButton
+            onPress={onStart}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+            animatedStyle={buttonStyle}
+            variant="secondary"
+          >
+            Start
+          </LiquidButton>
+        </Animated.View>
       </YStack>
     </LiquidCard>
   );
 };
-
-const styles = StyleSheet.create({
-  button: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-    borderRadius: 24,
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 20,
-  },
-  buttonText: {
-    color: '#000000',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-});
 
 export default ReviewTriggerCard;

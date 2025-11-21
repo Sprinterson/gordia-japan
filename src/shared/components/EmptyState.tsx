@@ -6,9 +6,8 @@
  */
 
 import React from 'react';
-import { Pressable } from 'react-native';
 import { YStack, Text } from 'tamagui';
-import { colors } from '@/theme/colors';
+import { LiquidButton } from '@/shared/components/ui';
 
 interface EmptyStateProps {
   /** Icon component (e.g., <BookOpen color={colors.textMuted} size={48} />) */
@@ -64,21 +63,11 @@ export const EmptyState = ({
       </Text>
 
       {actionLabel && onAction && (
-        <Pressable
-          onPress={onAction}
-          style={{
-            backgroundColor: '#FFFFFF',
-            paddingHorizontal: 40,
-            paddingVertical: 16,
-            borderRadius: 100,
-            alignItems: 'center',
-            marginTop: 16,
-          }}
-        >
-          <Text fontSize={16} fontWeight="600" color="#000000">
+        <YStack marginTop={16} maxWidth={300} width="100%">
+          <LiquidButton onPress={onAction} variant="primary" fullWidth>
             {actionLabel}
-          </Text>
-        </Pressable>
+          </LiquidButton>
+        </YStack>
       )}
     </YStack>
   );

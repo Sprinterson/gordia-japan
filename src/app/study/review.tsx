@@ -16,6 +16,8 @@ import {
   KeyboardAvoidingView,
   Dimensions,
   StyleSheet,
+  NativeSyntheticEvent,
+  TextInputSubmitEditingEventData,
 } from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,11 +31,10 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ZenLiquidBackground } from '@/shared/components/ui/ZenLiquidBackground';
+import { LiquidCard, LiquidButton, Badge } from '@/shared/components/ui';
 import { colors, radii } from '@/theme/colors';
-import { LAYOUT } from '@/constants/layout';
+import { LAYOUT, Z_INDEX, TOUCH_TARGET } from '@/constants/layout';
 import {
   getReviewQueue,
   submitCompleteReview,
@@ -145,6 +146,10 @@ function generateQuestions(items: ReviewItem[]): ReviewQuestion[] {
 
     // Only add if we have at least meanings
     if (meanings.length > 0) {
+      logger.debug(
+        'ReviewScreen',
+        `Item ${item.characters}: srsStage=${item.srsStage}, level=${item.level}, type=${item.subjectType}`
+      );
       questions.push({
         id: item.id,
         itemId: item.id,
@@ -207,7 +212,7 @@ function ReviewScreenContent() {
 
   const [isComplete, setIsComplete] = useState(false);
   const [activeInput, setActiveInput] = useState<'reading' | 'meaning'>(
-    'reading'
+    'meaning'
   );
   const [selectedGrammar, setSelectedGrammar] = useState<GrammarPattern | null>(
     null
@@ -217,6 +222,8 @@ function ReviewScreenContent() {
   const [loadingGrammar, setLoadingGrammar] = useState(false);
   const [showAnswerPanel, setShowAnswerPanel] = useState(false);
   const [showTranslation, setShowTranslation] = useState(false);
+  const [sentenceExpanded, setSentenceExpanded] = useState(false);
+  const [sentenceNeedsTruncation, setSentenceNeedsTruncation] = useState(false);
 
   const screenHeight = Dimensions.get('window').height;
   const screenWidth = Dimensions.get('window').width;
@@ -224,6 +231,16 @@ function ReviewScreenContent() {
   const [contentHeight, setContentHeight] = useState(
     screenHeight * LAYOUT.REVIEW_CONTENT_HEIGHT_RATIO
   );
+
+  const triggerShakeAnimation = () => {
+    shakeX.value = withSequence(
+      withTiming(-10, { duration: 50 }),
+      withTiming(10, { duration: 50 }),
+      withTiming(-10, { duration: 50 }),
+      withTiming(10, { duration: 50 }),
+      withTiming(0, { duration: 50 })
+    );
+  };
 
   useEffect(() => {
     const keyboardShowListener = Keyboard.addListener(
@@ -413,7 +430,7 @@ function ReviewScreenContent() {
   const readingInputScale = useSharedValue(1);
   const readingInputOpacity = useSharedValue(0.5);
   const meaningInputScale = useSharedValue(1);
-  const meaningInputOpacity = useSharedValue(0.5);
+  const meaningInputOpacity = useSharedValue(1);
 
   // Cursor blink animation
   useEffect(() => {
@@ -449,137 +466,83 @@ function ReviewScreenContent() {
     }
   }, [currentIndex, questions.length]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (submitEvent: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => {
     if (!currentQuestion) return;
 
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
+    const submittedText = submitEvent.nativeEvent.text || '';
 
-    // Empty field validation (Meaning first now)
-    if (meaningState !== 'correct' && !meaningInput.trim()) {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      meaningInputRef.current?.focus();
-      return;
-    }
-    if (hasReading && readingState !== 'correct' && !readingInput.trim()) {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      readingInputRef.current?.focus();
-      return;
-    }
-
-    // SCENARIO 1: Check meaning (always first)
-    if (meaningState !== 'correct') {
-      logger.debug(
-        'ReviewScreen',
-        `Validating meaning: "${meaningInput}" against [${currentQuestion.meaningAnswers.join(
-          ', '
-        )}]`
-      );
-
+    if (activeInput === 'meaning' && meaningState !== 'correct') {
       const meaningCorrect = currentQuestion.meaningAnswers.some((a) =>
-        compareMeaning(meaningInput, a)
-      );
-
-      logger.debug(
-        'ReviewScreen',
-        `Meaning validation result: ${meaningCorrect ? 'CORRECT' : 'WRONG'}`
+        compareMeaning(submittedText, a)
       );
 
       if (!meaningCorrect) {
-        // FAIL: Meaning wrong → Show answer panel
-        setMeaningAttempts(meaningAttempts + 1);
         setMeaningState('wrong');
-
-        logger.warn(
-          'ReviewScreen',
-          `❌ Meaning: "${meaningInput}" ≠ "${currentQuestion.correctMeaning}"`
-        );
-
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        shakeX.value = withSequence(
-          withTiming(-10, { duration: 50 }),
-          withTiming(10, { duration: 50 }),
-          withTiming(-10, { duration: 50 }),
-          withTiming(10, { duration: 50 }),
-          withTiming(0, { duration: 50 })
-        );
-
+        setMeaningAttempts(meaningAttempts + 1);
+        try {
+          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        } catch (error) {
+          logger.error('review', 'Failed to trigger haptic feedback', error);
+        }
+        triggerShakeAnimation();
         Keyboard.dismiss();
         setShowAnswerPanel(true);
         return;
       }
 
-      // SUCCESS: Meaning correct → Move to reading (if exists)
       setMeaningState('correct');
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      try {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      } catch (error) {
+        logger.error('review', 'Failed to trigger haptic feedback', error);
+      }
 
       if (hasReading) {
         await new Promise((resolve) => setTimeout(resolve, 600));
-
         setActiveInput('reading');
         requestAnimationFrame(() => {
           readingInputRef.current?.focus();
         });
         return;
       }
-      // If no reading (radicals), fall through to submit
+
+      Keyboard.dismiss();
     }
 
-    // SCENARIO 2: Check reading (if exists and meaning is already correct)
-    if (hasReading && readingState !== 'correct') {
-      const readingHiragana = toHiragana(readingInput);
-
-      logger.debug(
-        'ReviewScreen',
-        `Validating reading: "${readingInput}" (hiragana: "${readingHiragana}") against [${currentQuestion.readingAnswers.join(
-          ', '
-        )}]`
-      );
-
+    if (activeInput === 'reading' && readingState !== 'correct') {
       const readingCorrect = currentQuestion.readingAnswers.some((a) =>
-        compareReading(readingHiragana, a)
-      );
-
-      logger.debug(
-        'ReviewScreen',
-        `Reading validation result: ${readingCorrect ? 'CORRECT' : 'WRONG'}`
+        compareReading(submittedText, a)
       );
 
       if (!readingCorrect) {
-        setReadingAttempts(readingAttempts + 1);
         setReadingState('wrong');
-
-        logger.warn(
-          'ReviewScreen',
-          `❌ Reading: "${readingInput}" ≠ "${currentQuestion.correctReading}"`
-        );
-
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        shakeX.value = withSequence(
-          withTiming(-10, { duration: 50 }),
-          withTiming(10, { duration: 50 }),
-          withTiming(-10, { duration: 50 }),
-          withTiming(10, { duration: 50 }),
-          withTiming(0, { duration: 50 })
-        );
-
+        setReadingAttempts(readingAttempts + 1);
+        try {
+          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        } catch (error) {
+          logger.error('review', 'Failed to trigger haptic feedback', error);
+        }
+        triggerShakeAnimation();
         Keyboard.dismiss();
         setShowAnswerPanel(true);
-        logger.error(
-          'ReviewScreen',
-          '>>> PANEL SET TO TRUE (READING ERROR) <<<'
-        );
         return;
       }
 
       setReadingState('correct');
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      try {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      } catch (error) {
+        logger.error('review', 'Failed to trigger haptic feedback', error);
+      }
+      Keyboard.dismiss();
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
 
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch (error) {
+      logger.error('review', 'Failed to trigger haptic feedback', error);
+    }
 
     try {
       await submitCompleteReview(
@@ -650,13 +613,15 @@ function ReviewScreenContent() {
     setSelectedGrammar(null);
     setShowAnswerPanel(false);
     setShowTranslation(false);
+    setSentenceExpanded(false);
+    setSentenceNeedsTruncation(false);
     characterOpacity.value = 1;
     characterX.value = 0;
     characterScale.value = 1;
     readingInputScale.value = 1;
     readingInputOpacity.value = 0.5;
     meaningInputScale.value = 1;
-    meaningInputOpacity.value = 0.5;
+    meaningInputOpacity.value = 1;
 
     const nextIndex = currentIndex + 1;
     setCurrentIndex(nextIndex);
@@ -690,12 +655,17 @@ function ReviewScreenContent() {
 
   // Get character color based on overall result
   const getTextColor = () => {
-    const hasResult = readingState !== 'hidden' || meaningState !== 'hidden';
-    if (!hasResult) return colors.textPrimary;
+    // Show error only if user made a mistake
+    if (meaningState === 'wrong' || readingState === 'wrong') {
+      return colors.error;
+    }
 
+    // Show success only when everything is validated correctly
     const isFullyCorrect =
-      (readingState === 'correct' || !hasReading) && meaningState === 'correct';
-    return isFullyCorrect ? colors.success : colors.error;
+      meaningState === 'correct' &&
+      (readingState === 'correct' || !hasReading);
+
+    return isFullyCorrect ? colors.success : colors.textPrimary;
   };
 
   const cursorStyle = useAnimatedStyle(() => ({
@@ -743,10 +713,11 @@ function ReviewScreenContent() {
     }
 
     grammarMatches.forEach((gm) => {
+      // Skip if overlaps with vocab
       if (
         vocabIndex !== -1 &&
-        gm.index >= vocabIndex &&
-        gm.index < vocabIndex + vocab.length
+        ((gm.index >= vocabIndex && gm.index < vocabIndex + vocab.length) ||
+          (vocabIndex >= gm.index && vocabIndex < gm.index + gm.match.length))
       ) {
         return;
       }
@@ -795,11 +766,23 @@ function ReviewScreenContent() {
         fontSize={isTablet ? 32 : 24}
         lineHeight={isTablet ? 48 : 38}
         textAlign='center'
+        numberOfLines={sentenceExpanded ? undefined : 3}
+        ellipsizeMode='tail'
+        onTextLayout={(e) => {
+          if (e.nativeEvent.lines.length > 3) {
+            setSentenceNeedsTruncation(true);
+          }
+        }}
       >
         {highlightedSentence.map((seg, i) => {
           if (seg.type === 'vocab') {
             return (
-              <Text key={i} color={colors.inputDefault} fontWeight='$6'>
+              <Text
+                key={i}
+                color={colors.inputDefault}
+                fontWeight='$6'
+                fontSize={isTablet ? 32 : 24}
+              >
                 {seg.text}
               </Text>
             );
@@ -809,6 +792,7 @@ function ReviewScreenContent() {
                 key={i}
                 color={colors.grammar}
                 fontWeight='$5'
+                fontSize={isTablet ? 32 : 24}
                 onPress={() => {
                   Keyboard.dismiss();
                   setSelectedGrammar(seg.grammar!);
@@ -819,7 +803,11 @@ function ReviewScreenContent() {
             );
           }
           return (
-            <Text key={i} color='$textSecondary'>
+            <Text
+              key={i}
+              color='$textSecondary'
+              fontSize={isTablet ? 32 : 24}
+            >
               {seg.text}
             </Text>
           );
@@ -863,18 +851,9 @@ function ReviewScreenContent() {
           <Text fontSize='$5' color='$textSecondary' marginBottom={32}>
             Come back later
           </Text>
-          <Pressable onPress={handleClose}>
-            <YStack
-              backgroundColor='$textPrimary'
-              paddingHorizontal={32}
-              paddingVertical={12}
-              borderRadius={24}
-            >
-              <Text color='#000000' fontWeight='$5'>
-                Back
-              </Text>
-            </YStack>
-          </Pressable>
+          <LiquidButton onPress={handleClose} variant="secondary">
+            Back
+          </LiquidButton>
         </YStack>
       </ZenLiquidBackground>
     );
@@ -900,18 +879,9 @@ function ReviewScreenContent() {
           <Text fontSize='$5' color='$textSecondary' marginBottom={32}>
             {questions.length} questions reviewed
           </Text>
-          <Pressable onPress={handleClose}>
-            <YStack
-              backgroundColor='$textPrimary'
-              paddingHorizontal={32}
-              paddingVertical={12}
-              borderRadius={24}
-            >
-              <Text color='#000000' fontWeight='$5'>
-                Done
-              </Text>
-            </YStack>
-          </Pressable>
+          <LiquidButton onPress={handleClose} variant="secondary">
+            Done
+          </LiquidButton>
         </YStack>
       </ZenLiquidBackground>
     );
@@ -919,7 +889,7 @@ function ReviewScreenContent() {
 
   return (
     <ZenLiquidBackground accentColor={backgroundAccent}>
-      <YStack flex={1}>
+      <YStack flex={1} position="relative">
         {/* Header */}
         <XStack
           paddingTop={insets.top + 12}
@@ -934,25 +904,20 @@ function ReviewScreenContent() {
 
           {/* Subject type badge */}
           {currentQuestion && (
-            <YStack
-              backgroundColor='rgba(255, 255, 255, 0.08)'
-              paddingHorizontal={12}
-              paddingVertical={6}
-              borderRadius={12}
-              justifyContent='center'
-              alignItems='center'
+            <Badge
+              variant={
+                currentQuestion.subjectType === 'radical'
+                  ? 'radical'
+                  : currentQuestion.subjectType === 'kanji'
+                  ? 'kanji'
+                  : currentQuestion.subjectType === 'vocabulary'
+                  ? 'vocabulary'
+                  : 'neutral'
+              }
+              glass
             >
-              <Text
-                fontSize={10}
-                letterSpacing={1.5}
-                color='$textPrimary'
-                textTransform='uppercase'
-                fontWeight='$5'
-                lineHeight={12}
-              >
-                {currentQuestion.subjectType}
-              </Text>
-            </YStack>
+              {currentQuestion.subjectType}
+            </Badge>
           )}
 
           <Text fontSize='$3' color='$textSecondary'>
@@ -977,6 +942,7 @@ function ReviewScreenContent() {
                 shadowOpacity: 0.8,
                 shadowRadius: 4,
                 elevation: 8,
+                zIndex: Z_INDEX.PROGRESS_BAR,
               },
               progressStyle,
               progressGlowStyle,
@@ -988,6 +954,7 @@ function ReviewScreenContent() {
               {
                 height: 1,
                 backgroundColor: colors.inputDefault,
+                zIndex: Z_INDEX.PROGRESS_BAR,
               },
               progressStyle,
             ]}
@@ -1006,13 +973,13 @@ function ReviewScreenContent() {
               maxWidth={isTablet ? 700 : 500}
               alignItems='center'
               gap={isTablet ? 24 : 16}
-              opacity={showAnswerPanel ? 0 : 1}
             >
               {/* Question Content */}
               {currentQuestion && currentQuestion.contextSentence ? (
                 <YStack alignItems='center' gap={8} paddingHorizontal={16}>
                   <Pressable
                     onPress={() => setShowTranslation(!showTranslation)}
+                    hitSlop={TOUCH_TARGET.HIT_SLOP_MEDIUM}
                   >
                     <Animated.View style={characterStyle}>
                       {renderHighlightedSentence()}
@@ -1027,6 +994,21 @@ function ReviewScreenContent() {
                     >
                       {currentQuestion.contextSentence.en}
                     </Text>
+                  )}
+                  {sentenceNeedsTruncation && (
+                    <Pressable
+                      onPress={() => setSentenceExpanded(!sentenceExpanded)}
+                      hitSlop={TOUCH_TARGET.HIT_SLOP_MEDIUM}
+                    >
+                      <Text
+                        fontSize='$2'
+                        color='$textMuted'
+                        textAlign='center'
+                        textDecorationLine='underline'
+                      >
+                        {sentenceExpanded ? 'Show Less' : 'Show More'}
+                      </Text>
+                    </Pressable>
                   )}
                 </YStack>
               ) : currentQuestion ? (
@@ -1110,7 +1092,7 @@ function ReviewScreenContent() {
                       ref={meaningInputRef}
                       value={meaningInput}
                       onChangeText={handleMeaningChange}
-                      onSubmitEditing={handleSubmit}
+                      onSubmitEditing={(e) => handleSubmit(e)}
                       onFocus={() => {
                         setActiveInput('meaning');
                         setSelectedGrammar(null);
@@ -1194,7 +1176,7 @@ function ReviewScreenContent() {
                         ref={readingInputRef}
                         value={readingInput}
                         onChangeText={handleReadingChange}
-                        onSubmitEditing={handleSubmit}
+                        onSubmitEditing={(e) => handleSubmit(e)}
                         onFocus={() => {
                           setActiveInput('reading');
                           setSelectedGrammar(null);
@@ -1202,7 +1184,7 @@ function ReviewScreenContent() {
                         autoCorrect={false}
                         autoCapitalize='none'
                         returnKeyType='done'
-                        editable={readingState !== 'correct'}
+                        editable={meaningState === 'correct' && readingState !== 'correct'}
                         style={{
                           position: 'absolute',
                           width: '100%',
@@ -1220,28 +1202,24 @@ function ReviewScreenContent() {
           </YStack>
         </Pressable>
 
-        {/* Grammar explanation slide-in (glassmorphism) */}
+        {/* Grammar explanation slide-in */}
         {selectedGrammar && !showAnswerPanel && (
           <Pressable
             onPress={() => setSelectedGrammar(null)}
-            style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end' }]}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                justifyContent: 'flex-end',
+                zIndex: Z_INDEX.MODAL_BACKDROP,
+                backgroundColor: 'rgba(0, 0, 0, 0.5)',
+              },
+            ]}
           >
-            <BlurView
-              intensity={80}
-              tint='dark'
-              style={{
-                borderTopLeftRadius: radii.xl,
-                borderTopRightRadius: radii.xl,
-                overflow: 'hidden',
-                paddingTop: 24,
-                paddingBottom: insets.bottom + 24,
-                paddingHorizontal: 24,
-              }}
+            <LiquidCard
+              borderRadius={24}
+              padding={24}
+              style={{ marginBottom: insets.bottom }}
             >
-              <LinearGradient
-                colors={['rgba(30, 30, 35, 0.95)', 'rgba(20, 20, 25, 0.98)']}
-                style={StyleSheet.absoluteFill}
-              />
               <YStack gap={16}>
                 <XStack justifyContent='space-between' alignItems='center'>
                   <Text fontSize='$6' fontWeight='$6' color={colors.grammar}>
@@ -1322,7 +1300,7 @@ function ReviewScreenContent() {
                   Tap to dismiss
                 </Text>
               </YStack>
-            </BlurView>
+            </LiquidCard>
           </Pressable>
         )}
 
@@ -1330,171 +1308,173 @@ function ReviewScreenContent() {
         {showAnswerPanel && (
           <Pressable
             onPress={handleContinueAfterError}
-            style={{
-              position: 'absolute',
-              bottom: 0,
-              left: 0,
-              right: 0,
-              backgroundColor: colors.panelOverlayDark,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              paddingTop: 24,
-              paddingBottom: insets.bottom + 24,
-              paddingHorizontal: 24,
-              maxHeight: '70%',
-              zIndex: 9999,
-              elevation: 9999,
-            }}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                justifyContent: 'flex-end',
+                zIndex: Z_INDEX.MODAL_BACKDROP,
+                backgroundColor: 'rgba(0, 0, 0, 0.5)',
+              },
+            ]}
           >
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <YStack gap={20}>
-                {/* Header */}
-                <XStack justifyContent='space-between' alignItems='center'>
-                  <Text fontSize='$7' fontWeight='$7' color='$textPrimary'>
-                    {currentQuestion?.character}
-                  </Text>
-                  <YStack alignItems='flex-end' gap={4}>
-                    <Text
-                      fontSize='$3'
-                      color={colors.error}
-                      fontWeight='$7'
-                      textTransform='uppercase'
-                      letterSpacing={1}
-                    >
-                      {meaningState === 'wrong' ? '❌ MEANING' : '❌ READING'}
-                    </Text>
-                    <Text
-                      fontSize='$2'
-                      color={colors.error}
-                      textTransform='uppercase'
-                      letterSpacing={1}
-                    >
-                      Incorrect
-                    </Text>
-                    <Text
-                      fontSize='$1'
-                      color='$textMuted'
-                      textTransform='uppercase'
-                      letterSpacing={1}
-                    >
-                      {currentQuestion &&
-                        SRS_STAGE_NAMES[
-                          currentQuestion.srsStage as keyof typeof SRS_STAGE_NAMES
-                        ]}
-                    </Text>
-                    <Text
-                      fontSize='$1'
-                      color='$textMuted'
-                      textTransform='uppercase'
-                      letterSpacing={1}
-                    >
-                      Level {currentQuestion?.level}
-                    </Text>
-                  </YStack>
-                </XStack>
-
-                {/* Correct answers */}
-                <YStack gap={12}>
-                  {/* Reading */}
-                  {hasReading && (
-                    <YStack gap={4}>
-                      <Text
-                        fontSize='$1'
-                        letterSpacing={2}
-                        color={colors.inputDefault}
-                        textTransform='uppercase'
-                      >
-                        READING
-                      </Text>
-                      <Text fontSize='$5' color='$textPrimary' fontWeight='$5'>
-                        {currentQuestion?.correctReading}
-                      </Text>
-                    </YStack>
-                  )}
-
-                  {/* Meaning */}
-                  <YStack gap={4}>
-                    <Text
-                      fontSize='$1'
-                      letterSpacing={2}
-                      color='$textSecondary'
-                      textTransform='uppercase'
-                    >
-                      MEANING
-                    </Text>
-                    <Text fontSize='$5' color='$textPrimary' fontWeight='$5'>
-                      {currentQuestion?.correctMeaning}
-                    </Text>
-                  </YStack>
-                </YStack>
-
-                {/* Mnemonics */}
-                {(currentQuestion?.meaningMnemonic ||
-                  currentQuestion?.readingMnemonic) && (
-                  <YStack gap={12}>
-                    {currentQuestion?.meaningMnemonic && (
-                      <YStack gap={4}>
-                        <Text
-                          fontSize='$1'
-                          letterSpacing={2}
-                          color='$textMuted'
-                          textTransform='uppercase'
-                        >
-                          MEANING HINT
-                        </Text>
-                        <Text
-                          fontSize='$3'
-                          color='$textSecondary'
-                          lineHeight={20}
-                        >
-                          {currentQuestion.meaningMnemonic.replace(
-                            /<[^>]*>/g,
-                            ''
-                          )}
-                        </Text>
-                      </YStack>
-                    )}
-
-                    {currentQuestion?.readingMnemonic && (
-                      <YStack gap={4}>
-                        <Text
-                          fontSize='$1'
-                          letterSpacing={2}
-                          color='$textMuted'
-                          textTransform='uppercase'
-                        >
-                          READING HINT
-                        </Text>
-                        <Text
-                          fontSize='$3'
-                          color='$textSecondary'
-                          lineHeight={20}
-                        >
-                          {currentQuestion.readingMnemonic.replace(
-                            /<[^>]*>/g,
-                            ''
-                          )}
-                        </Text>
-                      </YStack>
-                    )}
-                  </YStack>
-                )}
-
-                {/* Continue button */}
-                <YStack
-                  backgroundColor={colors.accent}
-                  paddingVertical={14}
-                  paddingHorizontal={24}
-                  borderRadius={12}
-                  alignItems='center'
-                  marginTop={8}
+            <YStack
+              maxHeight={screenHeight * 0.7 - insets.bottom - 24}
+              marginBottom={insets.bottom}
+            >
+              <LiquidCard
+                borderRadius={24}
+                padding={24}
+              >
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{ flexGrow: 1 }}
+                  style={{ maxHeight: '100%' }}
                 >
-                  <Text color='#FFFFFF' fontWeight='$5' fontSize='$4'>
-                    Continue
-                  </Text>
-                </YStack>
-              </YStack>
-            </ScrollView>
+                  <YStack gap={20}>
+                    {/* Header */}
+                    <XStack justifyContent='space-between' alignItems='center'>
+                      <Text fontSize='$7' fontWeight='$7' color='$textPrimary'>
+                        {currentQuestion?.character}
+                      </Text>
+                      <YStack alignItems='flex-end' gap={4}>
+                        <Text
+                          fontSize='$3'
+                          color={colors.error}
+                          fontWeight='$7'
+                          textTransform='uppercase'
+                          letterSpacing={1}
+                        >
+                          {meaningState === 'wrong' ? '❌ MEANING' : '❌ READING'}
+                        </Text>
+                        <Text
+                          fontSize='$2'
+                          color={colors.error}
+                          textTransform='uppercase'
+                          letterSpacing={1}
+                        >
+                          Incorrect
+                        </Text>
+                        <Text
+                          fontSize='$1'
+                          color='$textMuted'
+                          textTransform='uppercase'
+                          letterSpacing={1}
+                        >
+                          {currentQuestion &&
+                            (SRS_STAGE_NAMES[
+                              (currentQuestion.srsStage ?? 0) as keyof typeof SRS_STAGE_NAMES
+                            ] || 'Unknown')}
+                        </Text>
+                        <Text
+                          fontSize='$1'
+                          color='$textMuted'
+                          textTransform='uppercase'
+                          letterSpacing={1}
+                        >
+                          Level {currentQuestion?.level}
+                        </Text>
+                      </YStack>
+                    </XStack>
+
+                    {/* Correct answers */}
+                    <YStack gap={12}>
+                      {/* Reading */}
+                      {hasReading && (
+                        <YStack gap={4}>
+                          <Text
+                            fontSize='$1'
+                            letterSpacing={2}
+                            color={colors.inputDefault}
+                            textTransform='uppercase'
+                          >
+                            READING
+                          </Text>
+                          <Text fontSize='$5' color='$textPrimary' fontWeight='$5'>
+                            {currentQuestion?.correctReading}
+                          </Text>
+                        </YStack>
+                      )}
+
+                      {/* Meaning */}
+                      <YStack gap={4}>
+                        <Text
+                          fontSize='$1'
+                          letterSpacing={2}
+                          color='$textSecondary'
+                          textTransform='uppercase'
+                        >
+                          MEANING
+                        </Text>
+                        <Text fontSize='$5' color='$textPrimary' fontWeight='$5'>
+                          {currentQuestion?.correctMeaning}
+                        </Text>
+                      </YStack>
+                    </YStack>
+
+                    {/* Mnemonics */}
+                    {(currentQuestion?.meaningMnemonic ||
+                      currentQuestion?.readingMnemonic) && (
+                      <YStack gap={12}>
+                        {currentQuestion?.meaningMnemonic && (
+                          <YStack gap={4}>
+                            <Text
+                              fontSize='$1'
+                              letterSpacing={2}
+                              color='$textMuted'
+                              textTransform='uppercase'
+                            >
+                              MEANING HINT
+                            </Text>
+                            <Text
+                              fontSize='$3'
+                              color='$textSecondary'
+                              lineHeight={20}
+                            >
+                              {currentQuestion.meaningMnemonic.replace(
+                                /<[^>]*>/g,
+                                ''
+                              )}
+                            </Text>
+                          </YStack>
+                        )}
+
+                        {currentQuestion?.readingMnemonic && (
+                          <YStack gap={4}>
+                            <Text
+                              fontSize='$1'
+                              letterSpacing={2}
+                              color='$textMuted'
+                              textTransform='uppercase'
+                            >
+                              READING HINT
+                            </Text>
+                            <Text
+                              fontSize='$3'
+                              color='$textSecondary'
+                              lineHeight={20}
+                            >
+                              {currentQuestion.readingMnemonic.replace(
+                                /<[^>]*>/g,
+                                ''
+                              )}
+                            </Text>
+                          </YStack>
+                        )}
+                      </YStack>
+                    )}
+
+                    {/* Continue button */}
+                    <LiquidButton
+                      onPress={handleContinueAfterError}
+                      variant="primary"
+                      fullWidth
+                    >
+                      Continue
+                    </LiquidButton>
+                  </YStack>
+                </ScrollView>
+              </LiquidCard>
+            </YStack>
           </Pressable>
         )}
       </YStack>

@@ -5,15 +5,13 @@
 import React, { useState, useEffect } from 'react';
 import {
   ScrollView,
-  TextInput,
   ActivityIndicator,
-  Pressable,
 } from 'react-native';
 import { YStack, XStack, Text } from 'tamagui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, AlertCircle } from '@tamagui/lucide-icons';
 import { ZenLiquidBackground } from '@/shared/components/ui/ZenLiquidBackground';
-import { LiquidCard } from '@/shared/components/ui';
+import { LiquidCard, LiquidButton, LiquidInput } from '@/shared/components/ui';
 import { colors } from '@/theme/colors';
 import * as storage from '@/services/auth/storage';
 import * as wanikani from '@/services/api/wanikani';
@@ -220,23 +218,13 @@ export default function SettingsScreen() {
               <Text fontSize='$4' color='$textPrimary' fontWeight='$5'>
                 WaniKani
               </Text>
-              <TextInput
+              <LiquidInput
                 value={wanikaniKey}
                 onChangeText={setWanikaniKey}
                 placeholder='Enter your API key'
-                placeholderTextColor={colors.textMuted}
                 secureTextEntry
                 autoCapitalize='none'
                 autoCorrect={false}
-                style={{
-                  backgroundColor: colors.surface,
-                  borderRadius: 12,
-                  padding: 16,
-                  color: colors.textPrimary,
-                  fontSize: 16,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
               />
               {renderStatus(wanikaniStatus, 'WaniKani')}
             </YStack>
@@ -249,46 +237,27 @@ export default function SettingsScreen() {
               <Text fontSize='$2' color='$textSecondary'>
                 Claude API key for grammar explanations
               </Text>
-              <TextInput
+              <LiquidInput
                 value={aiApiKey}
                 onChangeText={setAiApiKey}
                 placeholder='Enter Claude API key'
-                placeholderTextColor={colors.textMuted}
                 secureTextEntry
                 autoCapitalize='none'
                 autoCorrect={false}
-                style={{
-                  backgroundColor: colors.surface,
-                  borderRadius: 12,
-                  padding: 16,
-                  color: colors.textPrimary,
-                  fontSize: 16,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
               />
               {renderStatus(aiStatus, 'AI')}
             </YStack>
 
             {/* Connect Button */}
-            <Pressable
-              onPress={handleConnect}
-              style={{
-                backgroundColor: '#FFFFFF',
-                paddingHorizontal: 40,
-                paddingVertical: 16,
-                borderRadius: 100,
-                alignItems: 'center',
-                marginTop: 8,
-                maxWidth: 400,
-                alignSelf: 'center',
-                width: '100%',
-              }}
-            >
-              <Text fontSize={16} fontWeight='600' color='#000000'>
+            <YStack marginTop={8} maxWidth={400} alignSelf='center' width='100%'>
+              <LiquidButton
+                onPress={handleConnect}
+                variant="primary"
+                fullWidth
+              >
                 Connect
-              </Text>
-            </Pressable>
+              </LiquidButton>
+            </YStack>
           </YStack>
         </LiquidCard>
 

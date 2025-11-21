@@ -73,6 +73,14 @@ export const colors = {
   // Panel overlays
   panelOverlay: 'rgba(0, 0, 0, 0.9)',
   panelOverlayDark: 'rgba(0, 0, 0, 0.95)',
+
+  // Button variants
+  buttonPrimarySurface: 'rgba(94, 106, 210, 0.12)',
+  buttonPrimaryBorder: 'rgba(94, 106, 210, 0.3)',
+  buttonPrimarySheen: 'rgba(94, 106, 210, 0.2)',
+  buttonDestructiveSurface: 'rgba(255, 65, 54, 0.12)',
+  buttonDestructiveBorder: 'rgba(255, 65, 54, 0.3)',
+  buttonDestructiveSheen: 'rgba(255, 65, 54, 0.2)',
 } as const;
 
 // Blur intensities
